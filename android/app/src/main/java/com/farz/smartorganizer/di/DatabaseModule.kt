@@ -1,6 +1,8 @@
 package com.farz.smartorganizer.di
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -9,17 +11,12 @@ import com.farz.smartorganizer.data.local.dao.BankingDao
 import com.farz.smartorganizer.data.local.dao.ImageLibraryDao
 import com.farz.smartorganizer.data.local.dao.MaintenanceDao
 import com.farz.smartorganizer.data.local.dao.RecognitionDao
-import com.farz.smartorganizer.data.local.entity.BankApplicationEntity
 import com.farz.smartorganizer.engine.DefaultBankCatalog
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import javax.inject.Singleton
 
 @Module
@@ -29,8 +26,7 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FarzDatabase {
-        lateinit var instance: FarzDatabase
-        instance = Room.databaseBuilder(
+        return Room.databaseBuilder(
             context,
             FarzDatabase::class.java,
             FarzDatabase.DATABASE_NAME
@@ -39,13 +35,22 @@ object DatabaseModule {
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
-                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                        instance.bankingDao().insertBankApps(DefaultBankCatalog.defaultApps)
+                    DefaultBankCatalog.defaultApps.forEach { app ->
+                        val values = ContentValues().apply {
+                            put("id", app.id)
+                            put("packageName", app.packageName)
+                            put("displayName", app.displayName)
+                            put("displayNameAr", app.displayNameAr)
+                            put("keywordsCsv", app.keywordsCsv)
+                            put("customRegex", app.customRegex)
+                            put("enabled", if (app.enabled) 1 else 0)
+                            put("createdAt", app.createdAt)
+                        }
+                        db.insert("bank_applications", SQLiteDatabase.CONFLICT_IGNORE, values)
                     }
                 }
             })
             .build()
-        return instance
     }
 
     @Provides

@@ -46,6 +46,8 @@ jobs:
           fi
           APP_MODULE_DIR="$(dirname "$APP_GRADLE")"
           APP_MODULE_NAME="${APP_MODULE_DIR#$PROJECT_DIR/}"
+          APP_MODULE_NAME="${APP_MODULE_NAME#./}"
+          APP_MODULE_NAME="${APP_MODULE_NAME#/}"
           APP_ID=$(grep -oE 'applicationId\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/')
           VERSION_CODE=$(grep -oE 'versionCode\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+')
           VERSION_NAME=$(grep -oE 'versionName\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/')
@@ -91,7 +93,7 @@ jobs:
             exit 1
           fi
           echo "Using sdkmanager: $SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -101,7 +103,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: ${{ steps.meta.outputs.has_wrapper_jar == 'true' && '' || '8.9' }}
+          gradle-version: ${{ steps.meta.outputs.has_wrapper_jar == 'true' && 'wrapper' || '8.9' }}
 
       - name: Build Signed Release APK (when secrets configured)
         if: steps.meta.outputs.can_sign == 'true'

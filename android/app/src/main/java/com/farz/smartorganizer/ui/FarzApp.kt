@@ -1,8 +1,12 @@
 package com.farz.smartorganizer.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -17,14 +21,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.farz.smartorganizer.R
+import java.util.Locale
 
 private enum class FarzDestination(
     val titleRes: Int,
@@ -39,8 +47,30 @@ private enum class FarzDestination(
 
 @Composable
 fun FarzApp(viewModel: FarzViewModel) {
+    val context = LocalContext.current
     var current by remember { mutableStateOf(FarzDestination.HOME) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+    val mediaPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.triggerIncrementalScan()
+        }
+    }
+    val requestScanWithPermission: () -> Unit = {
+        val granted = ContextCompat.checkSelfPermission(context, mediaPermission) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.triggerIncrementalScan()
+        } else {
+            permissionLauncher.launch(mediaPermission)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -68,21 +98,25 @@ fun FarzApp(viewModel: FarzViewModel) {
                     ) {
                         FarzDestination.entries.forEach { dest ->
                             val selected = current == dest
-                            IconButton(
+                            Surface(
                                 onClick = { current = dest },
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    Color.Transparent
+                                },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(52.dp)
-                                    .background(
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surface
-                                        },
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
+                                    .height(56.dp)
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 2.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
                                     Icon(
                                         imageVector = dest.icon,
                                         contentDescription = stringResource(dest.titleRes),
@@ -92,10 +126,13 @@ fun FarzApp(viewModel: FarzViewModel) {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         }
                                     )
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = stringResource(dest.titleRes),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                         color = if (selected) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
@@ -112,8 +149,8 @@ fun FarzApp(viewModel: FarzViewModel) {
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (current) {
-                FarzDestination.HOME -> HomeScreen(viewModel, onNavigate = { current = it })
-                FarzDestination.IMAGES -> ImagesScreen(viewModel)
+                FarzDestination.HOME -> HomeScreen(viewModel, onScan = requestScanWithPermission, onNavigate = { current = it })
+                FarzDestination.IMAGES -> ImagesScreen(viewModel, onScan = requestScanWithPermission)
                 FarzDestination.BANKING -> BankingScreen(viewModel)
                 FarzDestination.CATEGORIES -> CategoriesScreen(viewModel)
                 FarzDestination.SETTINGS -> SettingsScreen(viewModel, settings.language, settings.darkMode, settings.blockOtpStorage)
@@ -123,7 +160,7 @@ fun FarzApp(viewModel: FarzViewModel) {
 }
 
 @Composable
-private fun HomeScreen(viewModel: FarzViewModel, onNavigate: (FarzDestination) -> Unit) {
+private fun HomeScreen(viewModel: FarzViewModel, onScan: () -> Unit, onNavigate: (FarzDestination) -> Unit) {
     val metrics by viewModel.metrics.collectAsStateWithLifecycle()
 
     LazyColumn(
@@ -160,7 +197,7 @@ private fun HomeScreen(viewModel: FarzViewModel, onNavigate: (FarzDestination) -
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
-                    onClick = { viewModel.triggerIncrementalScan() },
+                    onClick = onScan,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -210,7 +247,7 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun ImagesScreen(viewModel: FarzViewModel) {
+private fun ImagesScreen(viewModel: FarzViewModel, onScan: () -> Unit) {
     val images by viewModel.images.collectAsStateWithLifecycle()
     val selected by viewModel.imageSelection.selectedIds.collectAsStateWithLifecycle()
 
@@ -226,7 +263,7 @@ private fun ImagesScreen(viewModel: FarzViewModel) {
                     Text("${selected.size} · Delete")
                 }
             } else {
-                TextButton(onClick = { viewModel.triggerIncrementalScan() }) {
+                TextButton(onClick = onScan) {
                     Text(stringResource(R.string.action_scan_images))
                 }
             }
@@ -300,7 +337,7 @@ private fun BankingScreen(viewModel: FarzViewModel) {
                         )
                     }
                     Text(
-                        text = tx.amount?.let { "%.2f %s".format(it, tx.currency ?: "") } ?: "—",
+                        text = tx.amount?.let { String.format(Locale.US, "%.2f %s", it, tx.currency ?: "") } ?: "—",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -349,6 +386,41 @@ private fun SettingsScreen(
     blockOtp: Boolean
 ) {
     val bankApps by viewModel.bankApps.collectAsStateWithLifecycle()
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text(stringResource(R.string.action_clear_all)) },
+            text = {
+                Text(
+                    if (language == "ar") {
+                        "هل أنت متأكد من مسح جميع الصور المفهرسة والإشعارات البنكية المخزنة محلياً؟ لا يمكن التراجع عن هذا الإجراء."
+                    } else {
+                        "Are you sure you want to permanently delete all locally indexed images and banking notifications? This cannot be undone."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearAllLocalData()
+                        showClearConfirm = false
+                    }
+                ) {
+                    Text(
+                        if (language == "ar") "مسح" else "Clear",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text(if (language == "ar") "إلغاء" else "Cancel")
+                }
+            }
+        )
+    }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -381,9 +453,9 @@ private fun SettingsScreen(
         }
         items(bankApps, key = { it.id }) { app ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(if (language == "ar") app.displayNameAr else app.displayName, style = MaterialTheme.typography.bodyMedium)
-                    Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Switch(checked = app.enabled, onCheckedChange = { viewModel.toggleBankApp(app) })
             }
@@ -391,7 +463,7 @@ private fun SettingsScreen(
         item {
             Spacer(modifier = Modifier.height(8.dp))
             Button(
-                onClick = { viewModel.clearAllLocalData() },
+                onClick = { showClearConfirm = true },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier.fillMaxWidth()
             ) {

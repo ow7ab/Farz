@@ -116,9 +116,11 @@ object BankingNotificationParser {
         if (ref != null || accountRef != null) score += 0.05f
 
         val needsReview = txType == TransactionType.UNKNOWN || amount == null || (currency == null && matchedBank == null)
+        val hasArabic = trimmed.any { it in '\u0600'..'\u06FF' }
+        val hasLatin = trimmed.any { it in 'A'..'Z' || it in 'a'..'z' }
         val lang = when {
-            trimmed.any { it in '\u0600'..'\u06FF' } && trimmed.any { it in 'A'..'z' } -> "mixed"
-            trimmed.any { it in '\u0600'..'\u06FF' } -> "ar"
+            hasArabic && hasLatin -> "mixed"
+            hasArabic -> "ar"
             else -> "en"
         }
 

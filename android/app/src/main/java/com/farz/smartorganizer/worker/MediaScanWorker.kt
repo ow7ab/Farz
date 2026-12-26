@@ -62,80 +62,84 @@ class MediaScanWorker @AssistedInject constructor(
         var needsReview = 0
         var maxTimestamp = lastTimestamp
 
-        applicationContext.contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            selection,
-            selectionArgs,
-            sortOrder
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
-            val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
-            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
-            val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
+        try {
+            applicationContext.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
+                val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
 
-            while (cursor.moveToNext()) {
-                val mediaId = cursor.getLong(idCol)
-                val dateModMs = cursor.getLong(modifiedCol) * 1000L
-                if (dateModMs > maxTimestamp) maxTimestamp = dateModMs
-                scanned++
+                while (cursor.moveToNext()) {
+                    val mediaId = cursor.getLong(idCol)
+                    val dateModMs = cursor.getLong(modifiedCol) * 1000L
+                    if (dateModMs > maxTimestamp) maxTimestamp = dateModMs
+                    scanned++
 
-                if (existingIds.contains(mediaId)) {
-                    duplicates++
-                    continue
-                }
+                    if (existingIds.contains(mediaId)) {
+                        duplicates++
+                        continue
+                    }
 
-                val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
-                val features = recognitionEngine.extractFeatures(uri) ?: continue
+                    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
+                    val features = recognitionEngine.extractFeatures(uri) ?: continue
 
-                val imgEntity = IndexedImageEntity(
-                    id = UUID.randomUUID().toString(),
-                    mediaStoreId = mediaId,
-                    uriString = uri.toString(),
-                    displayName = cursor.getString(nameCol) ?: "image_$mediaId",
-                    mimeType = cursor.getString(mimeCol) ?: "image/jpeg",
-                    sizeBytes = cursor.getLong(sizeCol),
-                    width = features.width,
-                    height = features.height,
-                    dateModified = dateModMs,
-                    contentHash = features.contentHash,
-                    dHash = features.dHash,
-                    embeddingBlob = ImageRecognitionEngine.encodeEmbedding(features.embedding),
-                    ocrText = features.ocrText
-                )
-
-                val inserted = imageDao.insertImage(imgEntity)
-                if (inserted == -1L) {
-                    duplicates++
-                    continue
-                }
-
-                newlyIndexed++
-                val decision = recognitionEngine.classify(
-                    embedding = features.embedding,
-                    dHash = features.dHash,
-                    ocrText = features.ocrText,
-                    categories = categories,
-                    templates = templates,
-                    reviewFloor = prefs.reviewFloor
-                )
-                if (decision.status == RecognitionStatus.HIGH_CONFIDENCE) highConfidence++
-                if (decision.status == RecognitionStatus.NEEDS_REVIEW) needsReview++
-
-                imageDao.upsertResult(
-                    RecognitionResultEntity(
+                    val imgEntity = IndexedImageEntity(
                         id = UUID.randomUUID().toString(),
-                        imageId = imgEntity.id,
-                        categoryId = decision.categoryId,
-                        confidence = decision.confidence,
-                        visualScore = decision.visualScore,
-                        hashScore = decision.hashScore,
-                        ocrScore = decision.ocrScore,
-                        status = decision.status
+                        mediaStoreId = mediaId,
+                        uriString = uri.toString(),
+                        displayName = cursor.getString(nameCol) ?: "image_$mediaId",
+                        mimeType = cursor.getString(mimeCol) ?: "image/jpeg",
+                        sizeBytes = cursor.getLong(sizeCol),
+                        width = features.width,
+                        height = features.height,
+                        dateModified = dateModMs,
+                        contentHash = features.contentHash,
+                        dHash = features.dHash,
+                        embeddingBlob = ImageRecognitionEngine.encodeEmbedding(features.embedding),
+                        ocrText = features.ocrText
                     )
-                )
+
+                    val inserted = imageDao.insertImage(imgEntity)
+                    if (inserted == -1L) {
+                        duplicates++
+                        continue
+                    }
+
+                    newlyIndexed++
+                    val decision = recognitionEngine.classify(
+                        embedding = features.embedding,
+                        dHash = features.dHash,
+                        ocrText = features.ocrText,
+                        categories = categories,
+                        templates = templates,
+                        reviewFloor = prefs.reviewFloor
+                    )
+                    if (decision.status == RecognitionStatus.HIGH_CONFIDENCE) highConfidence++
+                    if (decision.status == RecognitionStatus.NEEDS_REVIEW) needsReview++
+
+                    imageDao.upsertResult(
+                        RecognitionResultEntity(
+                            id = UUID.randomUUID().toString(),
+                            imageId = imgEntity.id,
+                            categoryId = decision.categoryId,
+                            confidence = decision.confidence,
+                            visualScore = decision.visualScore,
+                            hashScore = decision.hashScore,
+                            ocrScore = decision.ocrScore,
+                            status = decision.status
+                        )
+                    )
+                }
             }
+        } catch (_: SecurityException) {
+            return Result.failure()
         }
 
         preferencesRepository.setLastScanTimestamp(maxTimestamp)
