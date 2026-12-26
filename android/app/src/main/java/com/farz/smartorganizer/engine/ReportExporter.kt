@@ -149,33 +149,37 @@ object ReportExporter {
     ): File {
         val out = File(exportsDir(context), "FARZ_Report_${System.currentTimeMillis()}.xlsx")
         val sheetRows = mutableListOf<List<String>>()
-        sheetRows += listOf("FARZ Financial Receipt Report", periodLabel)
-        sheetRows += listOf("Currency", "Incoming Total", "Outgoing Total", "Net Difference", "Incoming Count", "Outgoing Count")
+        sheetRows.add(listOf("FARZ Financial Receipt Report", periodLabel))
+        sheetRows.add(listOf("Currency", "Incoming Total", "Outgoing Total", "Net Difference", "Incoming Count", "Outgoing Count"))
         for (s in snapshot.currencySummaries) {
-            sheetRows += listOf(
-                s.currency,
-                MoneyUtils.toExactDecimalString(s.incomingMinor, s.decimals),
-                MoneyUtils.toExactDecimalString(s.outgoingMinor, s.decimals),
-                MoneyUtils.toExactDecimalString(s.netMinor, s.decimals),
-                s.incomingCount.toString(),
-                s.outgoingCount.toString()
+            sheetRows.add(
+                listOf(
+                    s.currency,
+                    MoneyUtils.toExactDecimalString(s.incomingMinor, s.decimals),
+                    MoneyUtils.toExactDecimalString(s.outgoingMinor, s.decimals),
+                    MoneyUtils.toExactDecimalString(s.netMinor, s.decimals),
+                    s.incomingCount.toString(),
+                    s.outgoingCount.toString()
+                )
             )
         }
-        sheetRows += emptyList()
-        sheetRows += listOf("Date", "Time", "Bank", "Direction", "Amount", "Currency", "Reference", "Sender", "Recipient", "Status", "Confirmed")
+        sheetRows.add(emptyList())
+        sheetRows.add(listOf("Date", "Time", "Bank", "Direction", "Amount", "Currency", "Reference", "Sender", "Recipient", "Status", "Confirmed"))
         for (r in rows) {
-            sheetRows += listOf(
-                r.transactionDate ?: "MISSING",
-                r.transactionTime ?: "",
-                r.bankName ?: "",
-                r.direction.name,
-                r.amountMinor?.let { MoneyUtils.toExactDecimalString(it, r.currencyDecimals) } ?: "",
-                r.currency ?: "",
-                r.referenceNumber ?: "",
-                r.senderName ?: "",
-                r.recipientName ?: "",
-                r.recognitionStatus.name,
-                r.isConfirmed.toString()
+            sheetRows.add(
+                listOf(
+                    r.transactionDate ?: "MISSING",
+                    r.transactionTime ?: "",
+                    r.bankName ?: "",
+                    r.direction.name,
+                    r.amountMinor?.let { MoneyUtils.toExactDecimalString(it, r.currencyDecimals) } ?: "",
+                    r.currency ?: "",
+                    r.referenceNumber ?: "",
+                    r.senderName ?: "",
+                    r.recipientName ?: "",
+                    r.recognitionStatus.name,
+                    r.isConfirmed.toString()
+                )
             )
         }
 
