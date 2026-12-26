@@ -156,9 +156,17 @@ jobs:
           fi
           LOG_FILE="$RUNNER_TEMP/gradle-test.log"
           if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:testDebugUnitTest" --stacktrace 2>&1 | tee "$LOG_FILE"; then
-            SUMMARY=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            COMPILER_ERRORS=$(grep -E "^e: |^> Task .* FAILED|^.*:[0-9]+: error:|Unresolved reference|Cannot infer|Type mismatch|Argument type mismatch|Compilation error" "$LOG_FILE" | head -n 60 || true)
+            FAILURE_BLOCK=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            SUMMARY=""
+            if [ -n "$COMPILER_ERRORS" ]; then
+              SUMMARY="${SUMMARY}--- Compiler / Task Errors ---"$'\n'"$COMPILER_ERRORS"$'\n\n'
+            fi
+            if [ -n "$FAILURE_BLOCK" ]; then
+              SUMMARY="${SUMMARY}--- Gradle Failure Block ---"$'\n'"$FAILURE_BLOCK"
+            fi
             if [ -z "$SUMMARY" ]; then
-              SUMMARY=$(grep -E "^e: |^Caused by:|Execution failed|Unresolved reference" "$LOG_FILE" | head -n 30 || tail -n 30 "$LOG_FILE")
+              SUMMARY=$(tail -n 40 "$LOG_FILE")
             fi
             echo "========== REAL GRADLE ERROR =========="
             echo "$SUMMARY"
@@ -169,9 +177,13 @@ jobs:
               echo "$SUMMARY"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
-            FIRST_ERR=$(echo "$SUMMARY" | grep -vE "^> (Configure project|Task )" | grep -E "^> |^e: |^Caused by:|Execution failed" | head -n 1 || true)
+            FIRST_ERR=$(grep -E "^e: |^.*:[0-9]+: error:" "$LOG_FILE" | head -n 1 || true)
+            if [ -z "$FIRST_ERR" ]; then
+              FIRST_ERR=$(echo "$FAILURE_BLOCK" | grep -vE "^> (Configure project|Task )" | grep -E "^> |Execution failed|Caused by:" | head -n 1 || true)
+            fi
             if [ -n "$FIRST_ERR" ]; then
-              echo "::error::$FIRST_ERR"
+              SAFE_ERR=$(printf '%s' "$FIRST_ERR" | tr '\r\n' ' ' | sed 's/%/%25/g')
+              echo "::error::$SAFE_ERR"
             fi
             exit 1
           fi
@@ -209,9 +221,17 @@ jobs:
           fi
           LOG_FILE="$RUNNER_TEMP/gradle-assemble.log"
           if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:assembleDebug" --stacktrace 2>&1 | tee "$LOG_FILE"; then
-            SUMMARY=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            COMPILER_ERRORS=$(grep -E "^e: |^> Task .* FAILED|^.*:[0-9]+: error:|Unresolved reference|Cannot infer|Type mismatch|Argument type mismatch|Compilation error" "$LOG_FILE" | head -n 60 || true)
+            FAILURE_BLOCK=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            SUMMARY=""
+            if [ -n "$COMPILER_ERRORS" ]; then
+              SUMMARY="${SUMMARY}--- Compiler / Task Errors ---"$'\n'"$COMPILER_ERRORS"$'\n\n'
+            fi
+            if [ -n "$FAILURE_BLOCK" ]; then
+              SUMMARY="${SUMMARY}--- Gradle Failure Block ---"$'\n'"$FAILURE_BLOCK"
+            fi
             if [ -z "$SUMMARY" ]; then
-              SUMMARY=$(grep -E "^e: |^Caused by:|Execution failed|Unresolved reference" "$LOG_FILE" | head -n 30 || tail -n 30 "$LOG_FILE")
+              SUMMARY=$(tail -n 40 "$LOG_FILE")
             fi
             echo "========== REAL GRADLE ERROR =========="
             echo "$SUMMARY"
@@ -222,12 +242,27 @@ jobs:
               echo "$SUMMARY"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
-            FIRST_ERR=$(echo "$SUMMARY" | grep -vE "^> (Configure project|Task )" | grep -E "^> |^e: |^Caused by:|Execution failed" | head -n 1 || true)
+            FIRST_ERR=$(grep -E "^e: |^.*:[0-9]+: error:" "$LOG_FILE" | head -n 1 || true)
+            if [ -z "$FIRST_ERR" ]; then
+              FIRST_ERR=$(echo "$FAILURE_BLOCK" | grep -vE "^> (Configure project|Task )" | grep -E "^> |Execution failed|Caused by:" | head -n 1 || true)
+            fi
             if [ -n "$FIRST_ERR" ]; then
-              echo "::error::$FIRST_ERR"
+              SAFE_ERR=$(printf '%s' "$FIRST_ERR" | tr '\r\n' ' ' | sed 's/%/%25/g')
+              echo "::error::$SAFE_ERR"
             fi
             exit 1
           fi
+
+      - name: Upload Gradle failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FARZ-Gradle-Failure-Logs
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/gradle-test.log
+            ${{ runner.temp }}/gradle-assemble.log
 
       - name: Verify APK, inspect package info, and stage artifact
         id: apk

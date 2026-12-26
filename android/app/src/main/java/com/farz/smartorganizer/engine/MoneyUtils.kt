@@ -29,7 +29,7 @@ object MoneyUtils {
         return runCatching {
             val decimals = decimalsFor(currency)
             val bd = BigDecimal(normalized)
-            if (bd.signum() < 0) return null
+            if (bd.signum() < 0) return@runCatching null
             bd.setScale(decimals, RoundingMode.HALF_UP)
                 .movePointRight(decimals)
                 .longValueExact()

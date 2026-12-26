@@ -234,6 +234,27 @@ abstract class FarzDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_duplicate_candidates_resolution ON duplicate_candidates(resolution)")
                 db.execSQL(
                     """
+                    CREATE TABLE IF NOT EXISTS scan_history (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        startedAt INTEGER NOT NULL,
+                        completedAt INTEGER,
+                        status TEXT NOT NULL,
+                        scannedCount INTEGER NOT NULL,
+                        newlyIndexedCount INTEGER NOT NULL,
+                        skippedUnchangedCount INTEGER NOT NULL,
+                        matchedReceiptsCount INTEGER NOT NULL,
+                        requiresReviewCount INTEGER NOT NULL,
+                        removedMissingCount INTEGER NOT NULL,
+                        duplicateCandidatesCount INTEGER NOT NULL,
+                        lastMediaStoreTimestamp INTEGER NOT NULL,
+                        rangeStartEpochSec INTEGER,
+                        rangeEndEpochSec INTEGER,
+                        triggerSource TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS user_settings (
                         id INTEGER NOT NULL PRIMARY KEY,
                         language TEXT NOT NULL,

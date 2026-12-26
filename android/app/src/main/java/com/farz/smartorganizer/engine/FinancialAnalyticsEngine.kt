@@ -250,17 +250,17 @@ object FinancialAnalyticsEngine {
     fun groupChronologically(rows: List<ReceiptArchiveRow>): List<YearGroup> {
         val byYear = rows.groupBy { row ->
             row.transactionDate?.take(4) ?: "Undated"
-        }.toSortedMap(compareByDescending { if (it == "Undated") "0000" else it })
+        }.toSortedMap(compareByDescending<String> { if (it == "Undated") "0000" else it })
 
         return byYear.map { (year, yearRows) ->
             val byMonth = yearRows.groupBy { row ->
                 row.transactionDate?.take(7) ?: "Undated"
-            }.toSortedMap(compareByDescending { if (it == "Undated") "0000-00" else it })
+            }.toSortedMap(compareByDescending<String> { if (it == "Undated") "0000-00" else it })
 
             val monthGroups = byMonth.map { (month, monthRows) ->
                 val byDay = monthRows.groupBy { row ->
                     row.transactionDate ?: "Undated"
-                }.toSortedMap(compareByDescending { if (it == "Undated") "0000-00-00" else it })
+                }.toSortedMap(compareByDescending<String> { if (it == "Undated") "0000-00-00" else it })
 
                 MonthGroup(
                     month = month,

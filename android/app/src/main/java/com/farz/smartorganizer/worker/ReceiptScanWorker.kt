@@ -151,13 +151,10 @@ class ReceiptScanWorker @AssistedInject constructor(
 
                     val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
                     val existingImage = galleryDao.getByMediaStoreId(mediaId)
-                    val features = if (unchanged && existingImage != null) {
-                        null
+                    val imageEntity: IndexedImageEntity = if (unchanged && existingImage != null) {
+                        existingImage
                     } else {
-                        recognitionEngine.extractFeatures(uri) ?: continue
-                    }
-
-                    val imageEntity = if (features != null) {
+                        val features = recognitionEngine.extractFeatures(uri) ?: continue
                         IndexedImageEntity(
                             id = existingImage?.id ?: UUID.randomUUID().toString(),
                             mediaStoreId = mediaId,
@@ -179,8 +176,6 @@ class ReceiptScanWorker @AssistedInject constructor(
                             galleryDao.upsertImage(it)
                             if (existingImage == null) newlyIndexed++
                         }
-                    } else {
-                        existingImage ?: continue
                     }
 
                     // Preserve manual user overrides on re-scan

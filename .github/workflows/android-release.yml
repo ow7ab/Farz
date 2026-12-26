@@ -125,7 +125,28 @@ jobs:
             chmod +x ./gradlew
             GRADLE_CMD="./gradlew"
           fi
-          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:assembleRelease" --stacktrace
+          LOG_FILE="$RUNNER_TEMP/gradle-release.log"
+          if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:assembleRelease" --stacktrace 2>&1 | tee "$LOG_FILE"; then
+            COMPILER_ERRORS=$(grep -E "^e: |^> Task .* FAILED|^.*:[0-9]+: error:|Unresolved reference|Cannot infer|Type mismatch|Argument type mismatch|Compilation error" "$LOG_FILE" | head -n 60 || true)
+            FAILURE_BLOCK=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            echo "========== REAL GRADLE ERROR =========="
+            [ -n "$COMPILER_ERRORS" ] && echo "$COMPILER_ERRORS"
+            [ -n "$FAILURE_BLOCK" ] && echo "$FAILURE_BLOCK"
+            echo "======================================="
+            {
+              echo "### Release Build Failure Details"
+              echo '```text'
+              [ -n "$COMPILER_ERRORS" ] && echo "$COMPILER_ERRORS"
+              [ -n "$FAILURE_BLOCK" ] && echo "$FAILURE_BLOCK"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            FIRST_ERR=$(grep -E "^e: |^.*:[0-9]+: error:" "$LOG_FILE" | head -n 1 || true)
+            if [ -n "$FIRST_ERR" ]; then
+              SAFE_ERR=$(printf '%s' "$FIRST_ERR" | tr '\r\n' ' ' | sed 's/%/%25/g')
+              echo "::error::$SAFE_ERR"
+            fi
+            exit 1
+          fi
 
       - name: Build Debug Testing APK (fallback when signing secrets absent)
         if: steps.meta.outputs.can_sign != 'true'
@@ -138,7 +159,28 @@ jobs:
             chmod +x ./gradlew
             GRADLE_CMD="./gradlew"
           fi
-          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:assembleDebug" --stacktrace
+          LOG_FILE="$RUNNER_TEMP/gradle-debug.log"
+          if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:assembleDebug" --stacktrace 2>&1 | tee "$LOG_FILE"; then
+            COMPILER_ERRORS=$(grep -E "^e: |^> Task .* FAILED|^.*:[0-9]+: error:|Unresolved reference|Cannot infer|Type mismatch|Argument type mismatch|Compilation error" "$LOG_FILE" | head -n 60 || true)
+            FAILURE_BLOCK=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            echo "========== REAL GRADLE ERROR =========="
+            [ -n "$COMPILER_ERRORS" ] && echo "$COMPILER_ERRORS"
+            [ -n "$FAILURE_BLOCK" ] && echo "$FAILURE_BLOCK"
+            echo "======================================="
+            {
+              echo "### Debug Fallback Build Failure Details"
+              echo '```text'
+              [ -n "$COMPILER_ERRORS" ] && echo "$COMPILER_ERRORS"
+              [ -n "$FAILURE_BLOCK" ] && echo "$FAILURE_BLOCK"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            FIRST_ERR=$(grep -E "^e: |^.*:[0-9]+: error:" "$LOG_FILE" | head -n 1 || true)
+            if [ -n "$FIRST_ERR" ]; then
+              SAFE_ERR=$(printf '%s' "$FIRST_ERR" | tr '\r\n' ' ' | sed 's/%/%25/g')
+              echo "::error::$SAFE_ERR"
+            fi
+            exit 1
+          fi
 
       - name: Cleanup temporary keystore
         if: always()
