@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default Arabic RTL Strings -->
+    <string name="app_name">فرز</string>
+    <string name="app_brand">FARZ | فرز</string>
+    <string name="notification_listener_label">فرز — منظم الإشعارات البنكية</string>
+
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_images">الصور</string>
+    <string name="nav_banking">البنوك</string>
+    <string name="nav_categories">التصنيفات</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <string name="home_subtitle">فرز ذكي للصور والإشعارات البنكية محلياً على جهازك</string>
+    <string name="kpi_indexed">إجمالي الصور</string>
+    <string name="kpi_recognized">صور مصنفة</string>
+    <string name="kpi_unclassified">غير مصنفة</string>
+    <string name="kpi_notifications">الإشعارات البنكية</string>
+    <string name="kpi_incoming">الوارد</string>
+    <string name="kpi_outgoing">الصادر</string>
+
+    <string name="action_add_template">إضافة قالب تعرف</string>
+    <string name="action_scan_images">فحص الصور الآن</string>
+    <string name="action_view_banking">الإشعارات البنكية</string>
+    <string name="action_search">بحث شامل</string>
+    <string name="action_recycle_bin">سلة المحذوفات</string>
+    <string name="action_enable_notification_access">تفعيل الوصول للإشعارات</string>
+    <string name="action_grant_media">منح إذن الصور</string>
+    <string name="action_clear_all">مسح جميع البيانات المحلية</string>
+
+    <string name="privacy_banner">تعمل جميع وظائف فرز محلياً بالكامل بدون إنترنت ولا يتم رفع أي صور أو إشعارات بنكية لخوادم خارجية، ولا يتم حفظ رموز OTP أو كلمات المرور.</string>
+    <string name="status_needs_review">يحتاج مراجعة</string>
+    <string name="status_high_confidence">ثقة عالية</string>
+    <string name="status_unrecognized">غير معروف</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "VaultLens — Smart Image & Banking Organizer",
+  "description": "Offline-first smart image recognition and banking notification organizer with Arabic and English support, visual similarity matching, unified search, and bulk management.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
