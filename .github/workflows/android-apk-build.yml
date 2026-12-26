@@ -154,7 +154,14 @@ jobs:
           if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
             GRADLE_CMD="./gradlew"
           fi
-          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:testDebugUnitTest" --stacktrace
+          LOG_FILE="$RUNNER_TEMP/gradle-test.log"
+          if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:testDebugUnitTest" --stacktrace 2>&1 | tee "$LOG_FILE"; then
+            echo "::group::Concise Gradle Error Summary"
+            grep -nE "^FAILURE:|^\* What went wrong:|^\* Try:|^> |^e: |^Caused by:|Execution failed" "$LOG_FILE" | head -n 40 || tail -n 60 "$LOG_FILE"
+            echo "::endgroup::"
+            grep -m 1 -E "^> |^e: " "$LOG_FILE" | sed 's/^/::error::/' || true
+            exit 1
+          fi
 
       - name: Run Android Lint (Debug)
         id: lint
@@ -167,7 +174,7 @@ jobs:
           if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
             GRADLE_CMD="./gradlew"
           fi
-          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:lintDebug" --stacktrace
+          $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:lintDebug" --stacktrace
 
       - name: Upload Android Lint Report
         if: always()
@@ -187,7 +194,14 @@ jobs:
           if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
             GRADLE_CMD="./gradlew"
           fi
-          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:assembleDebug" --stacktrace
+          LOG_FILE="$RUNNER_TEMP/gradle-assemble.log"
+          if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:assembleDebug" --stacktrace 2>&1 | tee "$LOG_FILE"; then
+            echo "::group::Concise Gradle Error Summary"
+            grep -nE "^FAILURE:|^\* What went wrong:|^\* Try:|^> |^e: |^Caused by:|Execution failed" "$LOG_FILE" | head -n 40 || tail -n 60 "$LOG_FILE"
+            echo "::endgroup::"
+            grep -m 1 -E "^> |^e: " "$LOG_FILE" | sed 's/^/::error::/' || true
+            exit 1
+          fi
 
       - name: Verify APK, inspect package info, and stage artifact
         id: apk

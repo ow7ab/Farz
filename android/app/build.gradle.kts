@@ -21,11 +21,12 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+    }
 
-        // Default Arabic RTL + English resources
-        androidResources {
-            localeFilters += listOf("ar", "en")
-        }
+    // Default Arabic RTL + English resources (AGP 8.0+ top-level androidResources block)
+    @Suppress("UnstableApiUsage")
+    androidResources {
+        localeFilters.addAll(listOf("ar", "en"))
     }
 
     val releaseStorePath = System.getenv("FARZ_KEYSTORE_PATH")
