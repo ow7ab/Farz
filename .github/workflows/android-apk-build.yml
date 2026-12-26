@@ -156,10 +156,23 @@ jobs:
           fi
           LOG_FILE="$RUNNER_TEMP/gradle-test.log"
           if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:testDebugUnitTest" --stacktrace 2>&1 | tee "$LOG_FILE"; then
-            echo "::group::Concise Gradle Error Summary"
-            grep -nE "^FAILURE:|^\* What went wrong:|^\* Try:|^> |^e: |^Caused by:|Execution failed" "$LOG_FILE" | head -n 40 || tail -n 60 "$LOG_FILE"
-            echo "::endgroup::"
-            grep -m 1 -E "^> |^e: " "$LOG_FILE" | sed 's/^/::error::/' || true
+            SUMMARY=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            if [ -z "$SUMMARY" ]; then
+              SUMMARY=$(grep -E "^e: |^Caused by:|Execution failed|Unresolved reference" "$LOG_FILE" | head -n 30 || tail -n 30 "$LOG_FILE")
+            fi
+            echo "========== REAL GRADLE ERROR =========="
+            echo "$SUMMARY"
+            echo "======================================="
+            {
+              echo "### Unit Test Failure Details"
+              echo '```text'
+              echo "$SUMMARY"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            FIRST_ERR=$(echo "$SUMMARY" | grep -vE "^> (Configure project|Task )" | grep -E "^> |^e: |^Caused by:|Execution failed" | head -n 1 || true)
+            if [ -n "$FIRST_ERR" ]; then
+              echo "::error::$FIRST_ERR"
+            fi
             exit 1
           fi
 
@@ -196,10 +209,23 @@ jobs:
           fi
           LOG_FILE="$RUNNER_TEMP/gradle-assemble.log"
           if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:assembleDebug" --stacktrace 2>&1 | tee "$LOG_FILE"; then
-            echo "::group::Concise Gradle Error Summary"
-            grep -nE "^FAILURE:|^\* What went wrong:|^\* Try:|^> |^e: |^Caused by:|Execution failed" "$LOG_FILE" | head -n 40 || tail -n 60 "$LOG_FILE"
-            echo "::endgroup::"
-            grep -m 1 -E "^> |^e: " "$LOG_FILE" | sed 's/^/::error::/' || true
+            SUMMARY=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            if [ -z "$SUMMARY" ]; then
+              SUMMARY=$(grep -E "^e: |^Caused by:|Execution failed|Unresolved reference" "$LOG_FILE" | head -n 30 || tail -n 30 "$LOG_FILE")
+            fi
+            echo "========== REAL GRADLE ERROR =========="
+            echo "$SUMMARY"
+            echo "======================================="
+            {
+              echo "### APK Build Failure Details"
+              echo '```text'
+              echo "$SUMMARY"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            FIRST_ERR=$(echo "$SUMMARY" | grep -vE "^> (Configure project|Task )" | grep -E "^> |^e: |^Caused by:|Execution failed" | head -n 1 || true)
+            if [ -n "$FIRST_ERR" ]; then
+              echo "::error::$FIRST_ERR"
+            fi
             exit 1
           fi
 

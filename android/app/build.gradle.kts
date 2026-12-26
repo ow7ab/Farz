@@ -23,12 +23,6 @@ android {
         }
     }
 
-    // Default Arabic RTL + English resources (AGP 8.0+ top-level androidResources block)
-    @Suppress("UnstableApiUsage")
-    androidResources {
-        localeFilters.addAll(listOf("ar", "en"))
-    }
-
     val releaseStorePath = System.getenv("FARZ_KEYSTORE_PATH")
     val releaseStorePassword = System.getenv("FARZ_KEYSTORE_PASSWORD")
     val releaseKeyAlias = System.getenv("FARZ_KEY_ALIAS")
@@ -91,7 +85,6 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
-    arg("room.incremental", "true")
 }
 
 dependencies {
