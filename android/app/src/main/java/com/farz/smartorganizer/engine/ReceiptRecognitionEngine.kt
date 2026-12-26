@@ -4,9 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import com.farz.smartorganizer.data.local.entity.RecognitionCategoryEntity
+import com.farz.smartorganizer.data.local.entity.ReceiptSampleEntity
+import com.farz.smartorganizer.data.local.entity.ReceiptTemplateEntity
 import com.farz.smartorganizer.data.local.entity.RecognitionStatus
-import com.farz.smartorganizer.data.local.entity.RecognitionTemplateEntity
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -19,52 +19,60 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-data class ExtractedImageFeatures(
+data class ExtractedReceiptFeatures(
     val contentHash: String,
     val dHash: String,
     val embedding: FloatArray,
+    val layoutSignature: String,
     val ocrText: String,
     val width: Int,
     val height: Int
 )
 
-data class ClassificationDecision(
-    val categoryId: String?,
+data class ReceiptClassificationResult(
+    val template: ReceiptTemplateEntity?,
     val confidence: Float,
     val visualScore: Float,
     val hashScore: Float,
+    val layoutScore: Float,
     val ocrScore: Float,
     val status: RecognitionStatus
 )
 
+/**
+ * Two-stage on-device receipt recognition engine.
+ * Combines RGB spatial histogram + mini-HOG structure embedding + horizontal band layout signature + dHash + OCR keywords.
+ * Never uploads images or OCR text off-device.
+ */
 @Singleton
-class ImageRecognitionEngine @Inject constructor(
+class ReceiptRecognitionEngine @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val textRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
-    suspend fun extractFeatures(uri: Uri): ExtractedImageFeatures? = withContext(Dispatchers.IO) {
-        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: return@withContext null
-        val contentHash = sha256Hex(rawBytes)
+    suspend fun extractFeatures(uri: Uri): ExtractedReceiptFeatures? = withContext(Dispatchers.IO) {
+        val rawBytes = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        }.getOrNull() ?: return@withContext null
 
+        val contentHash = sha256Hex(rawBytes)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
         val origW = bounds.outWidth
         val origH = bounds.outHeight
         if (origW <= 0 || origH <= 0) return@withContext null
 
-        // Memory-safe downsampling for low-end and mid-range devices
         val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = computeInSampleSize(origW, origH, 512)
+            inSampleSize = computeInSampleSize(origW, origH, 768)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val bitmap = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
@@ -74,13 +82,15 @@ class ImageRecognitionEngine @Inject constructor(
             val scaled = Bitmap.createScaledBitmap(bitmap, 64, 64, true)
             val dHash = computeDHash(scaled)
             val embedding = computeVisualEmbedding(scaled)
+            val layoutSignature = computeLayoutSignature(scaled)
             val ocrText = runOnDeviceOcr(bitmap)
             if (scaled !== bitmap) scaled.recycle()
 
-            ExtractedImageFeatures(
+            ExtractedReceiptFeatures(
                 contentHash = contentHash,
                 dHash = dHash,
                 embedding = embedding,
+                layoutSignature = layoutSignature,
                 ocrText = ocrText,
                 width = origW,
                 height = origH
@@ -95,78 +105,88 @@ class ImageRecognitionEngine @Inject constructor(
             val input = InputImage.fromBitmap(bitmap, 0)
             textRecognizer.process(input)
                 .addOnSuccessListener { result ->
-                    if (cont.isActive) cont.resume(result.text.take(1500))
+                    if (cont.isActive) cont.resume(result.text.take(3000))
                 }
                 .addOnFailureListener {
                     if (cont.isActive) cont.resume("")
                 }
         }
 
-    fun classify(
+    fun classifyStageA(
         embedding: FloatArray,
         dHash: String,
+        layoutSignature: String,
         ocrText: String,
-        categories: List<RecognitionCategoryEntity>,
-        templates: List<RecognitionTemplateEntity>,
+        templates: List<ReceiptTemplateEntity>,
+        samples: List<ReceiptSampleEntity>,
         reviewFloor: Float
-    ): ClassificationDecision {
-        val enabled = categories.filter { it.enabled }
-        if (enabled.isEmpty() || templates.isEmpty()) {
-            return ClassificationDecision(null, 0f, 0f, 0f, 0f, RecognitionStatus.UNRECOGNIZED)
+    ): ReceiptClassificationResult {
+        val enabled = templates.filter { it.enabled }
+        if (enabled.isEmpty() || samples.isEmpty()) {
+            return ReceiptClassificationResult(null, 0f, 0f, 0f, 0f, 0f, RecognitionStatus.NOT_RECOGNIZED)
         }
 
-        var bestCategory: RecognitionCategoryEntity? = null
-        var bestScore = 0f
+        val receiptSignal = ReceiptOcrExtractor.receiptKeywordScore(ocrText)
+        var bestTemplate: ReceiptTemplateEntity? = null
+        var bestCombined = 0f
         var bestVisual = 0f
         var bestHash = 0f
+        var bestLayout = 0f
         var bestOcr = 0f
 
-        for (category in enabled) {
-            val samples = templates.filter { it.categoryId == category.id }
-            for (sample in samples) {
-                val refEmbedding = decodeEmbedding(sample.embeddingBlob)
-                val visual = cosineSimilarity(embedding, refEmbedding)
+        for (template in enabled) {
+            val templateSamples = samples.filter { it.templateId == template.id }
+            for (sample in templateSamples) {
+                val visual = cosineSimilarity(embedding, decodeVector(sample.embeddingBlob))
                 val hash = dHashSimilarity(dHash, sample.dHash)
-                val ocr = tokenJaccard(ocrText, sample.ocrText)
+                val layout = layoutSimilarity(layoutSignature, sample.layoutSignature)
+                val ocrTokens = tokenJaccard(ocrText, sample.ocrText)
+                val ocrScore = max(ocrTokens, receiptSignal * 0.85f)
 
-                val hasText = ocrText.isNotBlank() && sample.ocrText.isNotBlank()
-                val combined = if (hasText) {
-                    (visual * 0.65f + hash * 0.15f + ocr * 0.20f)
+                val hasOcr = ocrText.isNotBlank() && sample.ocrText.isNotBlank()
+                val combined = if (hasOcr) {
+                    (visual * 0.35f + layout * 0.25f + hash * 0.10f + ocrScore * 0.30f)
                 } else {
-                    (visual * 0.80f + hash * 0.20f)
+                    (visual * 0.45f + layout * 0.35f + hash * 0.20f)
                 }.coerceIn(0f, 1f)
 
-                if (combined > bestScore) {
-                    bestScore = combined
+                // Guard against false positives on random images that happen to contain digits
+                val structurePenalty = if (layout < 0.35f && visual < 0.55f && receiptSignal < 0.25f) 0.72f else 1f
+                val adjusted = (combined * structurePenalty).coerceIn(0f, 1f)
+
+                if (adjusted > bestCombined) {
+                    bestCombined = adjusted
                     bestVisual = visual
                     bestHash = hash
-                    bestOcr = ocr
-                    bestCategory = category
+                    bestLayout = layout
+                    bestOcr = ocrScore
+                    bestTemplate = template
                 }
             }
         }
 
-        val threshold = bestCategory?.sensitivityThreshold ?: 0.72f
+        val threshold = bestTemplate?.sensitivityThreshold ?: 0.70f
         val status = when {
-            bestCategory != null && bestScore >= threshold -> RecognitionStatus.HIGH_CONFIDENCE
-            bestCategory != null && bestScore >= reviewFloor -> RecognitionStatus.NEEDS_REVIEW
-            else -> RecognitionStatus.UNRECOGNIZED
+            bestTemplate != null && bestCombined >= threshold -> RecognitionStatus.HIGH_CONFIDENCE
+            bestTemplate != null && bestCombined >= reviewFloor -> RecognitionStatus.REQUIRES_REVIEW
+            else -> RecognitionStatus.NOT_RECOGNIZED
         }
 
-        return ClassificationDecision(
-            categoryId = if (status == RecognitionStatus.UNRECOGNIZED) null else bestCategory?.id,
-            confidence = bestScore,
+        return ReceiptClassificationResult(
+            template = if (status == RecognitionStatus.NOT_RECOGNIZED) null else bestTemplate,
+            confidence = bestCombined,
             visualScore = bestVisual,
             hashScore = bestHash,
+            layoutScore = bestLayout,
             ocrScore = bestOcr,
             status = status
         )
     }
 
     companion object {
-        fun encodeEmbedding(vec: FloatArray): String = vec.joinToString(",")
+        fun encodeVector(vec: FloatArray): String = vec.joinToString(",")
 
-        fun decodeEmbedding(blob: String): FloatArray {
+        fun decodeVector(blob: String): FloatArray {
             if (blob.isBlank()) return FloatArray(0)
             return blob.split(",").mapNotNull { it.toFloatOrNull() }.toFloatArray()
         }
@@ -195,8 +215,19 @@ class ImageRecognitionEngine @Inject constructor(
                 val b = hexB[i].digitToIntOrNull(16) ?: return 0f
                 hamming += Integer.bitCount(a xor b)
             }
-            val totalBits = hexA.length * 4f
-            return (1f - hamming / totalBits).coerceIn(0f, 1f)
+            return (1f - hamming / (hexA.length * 4f)).coerceIn(0f, 1f)
+        }
+
+        fun layoutSimilarity(sigA: String, sigB: String): Float {
+            val a = decodeVector(sigA)
+            val b = decodeVector(sigB)
+            val len = min(a.size, b.size)
+            if (len == 0) return 0f
+            var diffSum = 0f
+            for (i in 0 until len) {
+                diffSum += abs(a[i] - b[i])
+            }
+            return (1f - (diffSum / len)).coerceIn(0f, 1f)
         }
 
         fun tokenJaccard(a: String, b: String): Float {
@@ -210,9 +241,7 @@ class ImageRecognitionEngine @Inject constructor(
 
         private fun computeInSampleSize(width: Int, height: Int, maxDim: Int): Int {
             var sample = 1
-            while (max(width, height) / sample > maxDim * 2) {
-                sample *= 2
-            }
+            while (max(width, height) / sample > maxDim * 2) sample *= 2
             return sample
         }
 
@@ -222,37 +251,67 @@ class ImageRecognitionEngine @Inject constructor(
             for (y in 0 until 8) {
                 for (x in 0 until 9) {
                     val p = small.getPixel(x, y)
-                    val r = (p shr 16) and 0xFF
-                    val g = (p shr 8) and 0xFF
-                    val b = p and 0xFF
-                    gray[y * 9 + x] = (r * 299 + g * 587 + b * 114) / 1000
+                    gray[y * 9 + x] = (((p shr 16) and 0xFF) * 299 + ((p shr 8) and 0xFF) * 587 + (p and 0xFF) * 114) / 1000
                 }
             }
             small.recycle()
             val sb = StringBuilder()
             var nibble = 0
-            var bitCount = 0
+            var bits = 0
             for (y in 0 until 8) {
                 for (x in 0 until 8) {
-                    val bit = if (gray[y * 9 + x] > gray[y * 9 + x + 1]) 1 else 0
-                    nibble = (nibble shl 1) or bit
-                    bitCount++
-                    if (bitCount == 4) {
+                    nibble = (nibble shl 1) or if (gray[y * 9 + x] > gray[y * 9 + x + 1]) 1 else 0
+                    bits++
+                    if (bits == 4) {
                         sb.append(nibble.toString(16))
                         nibble = 0
-                        bitCount = 0
+                        bits = 0
                     }
                 }
             }
             return sb.toString()
         }
 
+        /**
+         * Horizontal band density signature (8 vertical bands measuring text/edge energy + brightness)
+         * to capture receipt header / amount / details / footer structure.
+         */
+        private fun computeLayoutSignature(bitmap: Bitmap): String {
+            val w = bitmap.width
+            val h = bitmap.height
+            val bands = 8
+            val sig = FloatArray(bands * 2)
+            for (b in 0 until bands) {
+                val y0 = (b * h) / bands
+                val y1 = ((b + 1) * h) / bands
+                var lumSum = 0f
+                var edgeSum = 0f
+                var count = 0
+                for (y in y0 until y1) {
+                    for (x in 0 until w - 1) {
+                        val p = bitmap.getPixel(x, y)
+                        val pn = bitmap.getPixel(x + 1, y)
+                        val l1 = (((p shr 16) and 0xFF) * 0.299f + ((p shr 8) and 0xFF) * 0.587f + (p and 0xFF) * 0.114f) / 255f
+                        val l2 = (((pn shr 16) and 0xFF) * 0.299f + ((pn shr 8) and 0xFF) * 0.587f + (pn and 0xFF) * 0.114f) / 255f
+                        lumSum += l1
+                        edgeSum += abs(l2 - l1)
+                        count++
+                    }
+                }
+                if (count > 0) {
+                    sig[b * 2] = (lumSum / count).coerceIn(0f, 1f)
+                    sig[b * 2 + 1] = ((edgeSum / count) * 4f).coerceIn(0f, 1f)
+                }
+            }
+            return encodeVector(sig)
+        }
+
         private fun computeVisualEmbedding(bitmap: Bitmap): FloatArray {
             val w = bitmap.width
             val h = bitmap.height
             val gray = FloatArray(w * h)
-            val colorBins = FloatArray(24) // 8x3 RGB spatial coarse bins
-            val hogBins = FloatArray(3 * 3 * 8) // 72-dim mini-HOG
+            val colorBins = FloatArray(24)
+            val hogBins = FloatArray(3 * 3 * 8)
 
             for (y in 0 until h) {
                 for (x in 0 until w) {
@@ -261,13 +320,9 @@ class ImageRecognitionEngine @Inject constructor(
                     val g = ((p shr 8) and 0xFF) / 255f
                     val b = (p and 0xFF) / 255f
                     gray[y * w + x] = 0.299f * r + 0.587f * g + 0.114f * b
-
-                    val rBin = min(7, floor(r * 8f).toInt())
-                    val gBin = min(7, floor(g * 8f).toInt())
-                    val bBin = min(7, floor(b * 8f).toInt())
-                    colorBins[rBin] += 1f
-                    colorBins[8 + gBin] += 1f
-                    colorBins[16 + bBin] += 1f
+                    colorBins[min(7, floor(r * 8f).toInt())] += 1f
+                    colorBins[8 + min(7, floor(g * 8f).toInt())] += 1f
+                    colorBins[16 + min(7, floor(b * 8f).toInt())] += 1f
                 }
             }
 
@@ -282,12 +337,10 @@ class ImageRecognitionEngine @Inject constructor(
                     if (mag > 0.03f) {
                         var deg = (atan2(gy.toDouble(), gx.toDouble()) * 180.0 / PI).toFloat()
                         if (deg < 0f) deg += 180f
-                        val bin = min(7, floor(deg / 22.5f).toInt())
-                        hogBins[(cellY * 3 + cellX) * 8 + bin] += mag
+                        hogBins[(cellY * 3 + cellX) * 8 + min(7, floor(deg / 22.5f).toInt())] += mag
                     }
                 }
             }
-
             return l2Normalize(colorBins + hogBins)
         }
 
@@ -299,9 +352,7 @@ class ImageRecognitionEngine @Inject constructor(
             return FloatArray(vec.size) { vec[it] / norm }
         }
 
-        private fun sha256Hex(bytes: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            return digest.joinToString("") { "%02x".format(it) }
-        }
+        private fun sha256Hex(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }

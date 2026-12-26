@@ -7,11 +7,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.farz.smartorganizer.data.local.FarzDatabase
-import com.farz.smartorganizer.data.local.dao.BankingDao
-import com.farz.smartorganizer.data.local.dao.ImageLibraryDao
+import com.farz.smartorganizer.data.local.dao.GalleryDao
 import com.farz.smartorganizer.data.local.dao.MaintenanceDao
-import com.farz.smartorganizer.data.local.dao.RecognitionDao
-import com.farz.smartorganizer.engine.DefaultBankCatalog
+import com.farz.smartorganizer.data.local.dao.TemplateDao
+import com.farz.smartorganizer.data.local.dao.TransactionDao
+import com.farz.smartorganizer.engine.DefaultBankProfiles
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -31,36 +31,46 @@ object DatabaseModule {
             FarzDatabase::class.java,
             FarzDatabase.DATABASE_NAME
         )
-            .addMigrations(FarzDatabase.MIGRATION_1_2)
+            .addMigrations(FarzDatabase.MIGRATION_1_2, FarzDatabase.MIGRATION_2_3)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
-                    DefaultBankCatalog.defaultApps.forEach { app ->
-                        val values = ContentValues().apply {
-                            put("id", app.id)
-                            put("packageName", app.packageName)
-                            put("displayName", app.displayName)
-                            put("displayNameAr", app.displayNameAr)
-                            put("keywordsCsv", app.keywordsCsv)
-                            put("customRegex", app.customRegex)
-                            put("enabled", if (app.enabled) 1 else 0)
-                            put("createdAt", app.createdAt)
-                        }
-                        db.insert("bank_applications", SQLiteDatabase.CONFLICT_IGNORE, values)
-                    }
+                    seedBankProfiles(db)
+                }
+
+                override fun onOpen(db: SupportSQLiteDatabase) {
+                    super.onOpen(db)
+                    seedBankProfiles(db)
                 }
             })
             .build()
     }
 
-    @Provides
-    fun provideRecognitionDao(db: FarzDatabase): RecognitionDao = db.recognitionDao()
+    private fun seedBankProfiles(db: SupportSQLiteDatabase) {
+        DefaultBankProfiles.profiles.forEach { profile ->
+            val values = ContentValues().apply {
+                put("id", profile.id)
+                put("bankKey", profile.bankKey)
+                put("displayName", profile.displayName)
+                put("displayNameAr", profile.displayNameAr)
+                put("keywordsCsv", profile.keywordsCsv)
+                put("incomingKeywordsCsv", profile.incomingKeywordsCsv)
+                put("outgoingKeywordsCsv", profile.outgoingKeywordsCsv)
+                put("defaultCurrency", profile.defaultCurrency)
+                put("enabled", if (profile.enabled) 1 else 0)
+            }
+            db.insert("bank_profiles", SQLiteDatabase.CONFLICT_IGNORE, values)
+        }
+    }
 
     @Provides
-    fun provideImageLibraryDao(db: FarzDatabase): ImageLibraryDao = db.imageLibraryDao()
+    fun provideTemplateDao(db: FarzDatabase): TemplateDao = db.templateDao()
 
     @Provides
-    fun provideBankingDao(db: FarzDatabase): BankingDao = db.bankingDao()
+    fun provideGalleryDao(db: FarzDatabase): GalleryDao = db.galleryDao()
+
+    @Provides
+    fun provideTransactionDao(db: FarzDatabase): TransactionDao = db.transactionDao()
 
     @Provides
     fun provideMaintenanceDao(db: FarzDatabase): MaintenanceDao = db.maintenanceDao()

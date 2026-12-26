@@ -2,33 +2,45 @@
 <resources>
     <string name="app_name">FARZ</string>
     <string name="app_brand">FARZ</string>
-    <string name="notification_listener_label">FARZ — Banking Notification Organizer</string>
 
-    <string name="nav_home">Home</string>
-    <string name="nav_images">Images</string>
-    <string name="nav_banking">Banking</string>
-    <string name="nav_categories">Categories</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_receipts">Receipts</string>
+    <string name="nav_templates">Templates</string>
+    <string name="nav_reports">Reports</string>
     <string name="nav_settings">Settings</string>
 
-    <string name="home_subtitle">Smart offline image and banking notification organizer</string>
-    <string name="kpi_indexed">Indexed Images</string>
-    <string name="kpi_recognized">Recognized</string>
-    <string name="kpi_unclassified">Unclassified</string>
-    <string name="kpi_notifications">Bank Alerts</string>
-    <string name="kpi_incoming">Incoming</string>
-    <string name="kpi_outgoing">Outgoing</string>
+    <string name="dashboard_subtitle">Offline financial transfer receipt scanning and analytics</string>
+    <string name="kpi_incoming">Total Incoming</string>
+    <string name="kpi_outgoing">Total Outgoing</string>
+    <string name="kpi_net">Net Difference</string>
+    <string name="kpi_recognized">Confirmed Receipts</string>
+    <string name="kpi_review">Requires Review</string>
+    <string name="kpi_duplicates">Suspected Duplicates</string>
 
-    <string name="action_add_template">Add Template</string>
-    <string name="action_scan_images">Scan Images</string>
-    <string name="action_view_banking">View Banking</string>
-    <string name="action_search">Global Search</string>
-    <string name="action_recycle_bin">Recycle Bin</string>
-    <string name="action_enable_notification_access">Enable Notification Access</string>
-    <string name="action_grant_media">Grant Photo Access</string>
-    <string name="action_clear_all">Clear All Local Data</string>
+    <string name="action_add_template">Add Receipt Template</string>
+    <string name="action_scan_gallery">Scan Gallery</string>
+    <string name="action_full_rescan">Full Rescan</string>
+    <string name="action_grant_full_access">Grant Gallery Access</string>
+    <string name="action_export_pdf">Export PDF</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_export_xlsx">Export Excel</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_clear_all">Delete All App Data</string>
 
-    <string name="privacy_banner">FARZ operates fully offline. Images and banking notifications never leave your device, and OTPs, PINs, or passwords are never collected.</string>
-    <string name="status_needs_review">Needs Review</string>
-    <string name="status_high_confidence">High Confidence</string>
-    <string name="status_unrecognized">Unrecognized</string>
+    <string name="perm_full">Full Gallery Access</string>
+    <string name="perm_partial">Partial Access (Selected Photos Only)</string>
+    <string name="perm_denied">Gallery Access Denied</string>
+
+    <string name="dir_incoming">Incoming</string>
+    <string name="dir_outgoing">Outgoing</string>
+    <string name="dir_unknown">Unknown</string>
+
+    <string name="status_high">High Confidence</string>
+    <string name="status_review">Requires Review</string>
+    <string name="status_unrecognized">Not Recognized</string>
+
+    <string name="privacy_banner">FARZ operates strictly offline. Receipt images and OCR text never leave your device, and all financial totals use exact integer minor currency units.</string>
 </resources>

@@ -2,8 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Strictly necessary offline media & camera permissions -->
+    <!-- Strictly necessary offline gallery & camera permissions (NO MANAGE_EXTERNAL_STORAGE, NO INTERNET) -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -14,7 +15,7 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <!-- Disable cloud backup to keep banking notifications strictly on-device -->
+    <!-- Strictly offline: disable cloud backup so financial receipts never leave the device -->
     <application
         android:name=".FarzApplication"
         android:allowBackup="false"
@@ -38,17 +39,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Banking Notification Listener (requires explicit user opt-in in System Settings) -->
-        <service
-            android:name=".service.BankNotificationListenerService"
-            android:exported="true"
-            android:label="@string/notification_listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
         <!-- Disable default WorkManager initializer so HiltWorkerFactory is used -->
         <provider
             android:name="androidx.startup.InitializationProvider"
@@ -61,7 +51,7 @@
                 tools:node="remove" />
         </provider>
 
-        <!-- Scoped FileProvider for CSV export sharing only -->
+        <!-- Scoped FileProvider for exporting PDF / CSV / XLSX financial reports only -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

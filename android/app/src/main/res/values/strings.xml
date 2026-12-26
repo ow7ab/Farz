@@ -3,33 +3,45 @@
     <!-- Default Arabic RTL Strings -->
     <string name="app_name">فرز</string>
     <string name="app_brand">FARZ | فرز</string>
-    <string name="notification_listener_label">فرز — منظم الإشعارات البنكية</string>
 
-    <string name="nav_home">الرئيسية</string>
-    <string name="nav_images">الصور</string>
-    <string name="nav_banking">البنوك</string>
-    <string name="nav_categories">التصنيفات</string>
+    <string name="nav_dashboard">الرئيسية</string>
+    <string name="nav_receipts">الإيصالات</string>
+    <string name="nav_templates">القوالب</string>
+    <string name="nav_reports">التقارير</string>
     <string name="nav_settings">الإعدادات</string>
 
-    <string name="home_subtitle">فرز ذكي للصور والإشعارات البنكية محلياً على جهازك</string>
-    <string name="kpi_indexed">إجمالي الصور</string>
-    <string name="kpi_recognized">صور مصنفة</string>
-    <string name="kpi_unclassified">غير مصنفة</string>
-    <string name="kpi_notifications">الإشعارات البنكية</string>
-    <string name="kpi_incoming">الوارد</string>
-    <string name="kpi_outgoing">الصادر</string>
+    <string name="dashboard_subtitle">تحليل إيصالات التحويل المالي محلياً على جهازك</string>
+    <string name="kpi_incoming">إجمالي الوارد</string>
+    <string name="kpi_outgoing">إجمالي الصادر</string>
+    <string name="kpi_net">الصافي</string>
+    <string name="kpi_recognized">إيصالات مؤكدة</string>
+    <string name="kpi_review">تحتاج مراجعة</string>
+    <string name="kpi_duplicates">مشتبه بتكرارها</string>
 
-    <string name="action_add_template">إضافة قالب تعرف</string>
-    <string name="action_scan_images">فحص الصور الآن</string>
-    <string name="action_view_banking">الإشعارات البنكية</string>
-    <string name="action_search">بحث شامل</string>
-    <string name="action_recycle_bin">سلة المحذوفات</string>
-    <string name="action_enable_notification_access">تفعيل الوصول للإشعارات</string>
-    <string name="action_grant_media">منح إذن الصور</string>
-    <string name="action_clear_all">مسح جميع البيانات المحلية</string>
+    <string name="action_add_template">إضافة قالب إيصال</string>
+    <string name="action_scan_gallery">فحص المعرض</string>
+    <string name="action_full_rescan">إعادة فحص شامل</string>
+    <string name="action_grant_full_access">منح صلاحية المعرض</string>
+    <string name="action_export_pdf">تصدير PDF</string>
+    <string name="action_export_csv">تصدير CSV</string>
+    <string name="action_export_xlsx">تصدير Excel</string>
+    <string name="action_save">حفظ</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_edit">تعديل</string>
+    <string name="action_clear_all">مسح جميع بيانات التطبيق</string>
 
-    <string name="privacy_banner">تعمل جميع وظائف فرز محلياً بالكامل بدون إنترنت ولا يتم رفع أي صور أو إشعارات بنكية لخوادم خارجية، ولا يتم حفظ رموز OTP أو كلمات المرور.</string>
-    <string name="status_needs_review">يحتاج مراجعة</string>
-    <string name="status_high_confidence">ثقة عالية</string>
+    <string name="perm_full">صلاحية كاملة للمعرض</string>
+    <string name="perm_partial">صلاحية جزئية (صور مختارة فقط)</string>
+    <string name="perm_denied">لم يتم منح صلاحية المعرض</string>
+
+    <string name="dir_incoming">وارد</string>
+    <string name="dir_outgoing">صادر</string>
+    <string name="dir_unknown">غير محدد</string>
+
+    <string name="status_high">ثقة عالية</string>
+    <string name="status_review">يحتاج مراجعة</string>
     <string name="status_unrecognized">غير معروف</string>
+
+    <string name="privacy_banner">تعمل جميع وظائف فرز محلياً بالكامل بدون إنترنت. لا يتم رفع أي إيصالات أو نصوص OCR إلى أي خادم خارجي، وتُحسب المبالغ بوحدات العملة الصحيحة دون تقريب عشري.</string>
 </resources>

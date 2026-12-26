@@ -1,12 +1,14 @@
 package com.farz.smartorganizer.engine
 
+import com.farz.smartorganizer.data.local.dao.ReceiptArchiveRow
+import com.farz.smartorganizer.data.local.entity.TransactionDirection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Reusable bulk multi-selection engine used independently in Image Library and Banking Library.
+ * Multi-selection controller supporting individual, filtered, date-range, incoming, and outgoing bulk selections.
  */
 class BulkSelectionController {
     private val _selectedIds = MutableStateFlow<Set<String>>(emptySet())
@@ -20,18 +22,22 @@ class BulkSelectionController {
         }
     }
 
-    fun selectAll(visibleIds: Collection<String>) {
-        _selectedIds.value = visibleIds.toSet()
+    fun selectAll(ids: Collection<String>) {
+        _selectedIds.value = ids.toSet()
     }
 
-    fun selectFiltered(filteredIds: Collection<String>) {
-        _selectedIds.update { it + filteredIds }
+    fun selectByDirection(rows: Collection<ReceiptArchiveRow>, direction: TransactionDirection) {
+        _selectedIds.value = rows.filter { it.direction == direction }.map { it.transactionId }.toSet()
     }
 
-    fun invert(visibleIds: Collection<String>) {
-        _selectedIds.update { current ->
-            visibleIds.filterNot { current.contains(it) }.toSet()
-        }
+    fun selectByDateRange(rows: Collection<ReceiptArchiveRow>, startDate: String, endDate: String) {
+        _selectedIds.value = rows
+            .filter { row ->
+                val d = row.transactionDate ?: return@filter false
+                d >= startDate && d <= endDate
+            }
+            .map { it.transactionId }
+            .toSet()
     }
 
     fun clear() {

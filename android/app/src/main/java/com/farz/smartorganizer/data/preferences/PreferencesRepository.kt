@@ -13,15 +13,15 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.farzDataStore by preferencesDataStore(name = "farz_preferences")
+private val Context.farzDataStore by preferencesDataStore(name = "farz_receipt_preferences")
 
 data class FarzSettings(
     val language: String = "ar",
     val darkMode: Boolean = false,
-    val defaultThreshold: Float = 0.72f,
-    val reviewFloor: Float = 0.56f,
-    val lastScanTimestamp: Long = 0L,
-    val blockOtpStorage: Boolean = true
+    val defaultThreshold: Float = 0.70f,
+    val reviewFloor: Float = 0.50f,
+    val defaultCurrency: String = "SAR",
+    val lastScanTimestamp: Long = 0L
 )
 
 @Singleton
@@ -33,18 +33,18 @@ class PreferencesRepository @Inject constructor(
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val DEFAULT_THRESHOLD = floatPreferencesKey("default_threshold")
         val REVIEW_FLOOR = floatPreferencesKey("review_floor")
+        val DEFAULT_CURRENCY = stringPreferencesKey("default_currency")
         val LAST_SCAN_TS = longPreferencesKey("last_scan_ts")
-        val BLOCK_OTP = booleanPreferencesKey("block_otp")
     }
 
     val settingsFlow: Flow<FarzSettings> = context.farzDataStore.data.map { prefs ->
         FarzSettings(
             language = prefs[Keys.LANGUAGE] ?: "ar",
             darkMode = prefs[Keys.DARK_MODE] ?: false,
-            defaultThreshold = prefs[Keys.DEFAULT_THRESHOLD] ?: 0.72f,
-            reviewFloor = prefs[Keys.REVIEW_FLOOR] ?: 0.56f,
-            lastScanTimestamp = prefs[Keys.LAST_SCAN_TS] ?: 0L,
-            blockOtpStorage = prefs[Keys.BLOCK_OTP] ?: true
+            defaultThreshold = prefs[Keys.DEFAULT_THRESHOLD] ?: 0.70f,
+            reviewFloor = prefs[Keys.REVIEW_FLOOR] ?: 0.50f,
+            defaultCurrency = prefs[Keys.DEFAULT_CURRENCY] ?: "SAR",
+            lastScanTimestamp = prefs[Keys.LAST_SCAN_TS] ?: 0L
         )
     }
 
@@ -57,17 +57,19 @@ class PreferencesRepository @Inject constructor(
     }
 
     suspend fun setThresholds(autoMatch: Float, reviewFloor: Float) {
+        val safeAuto = autoMatch.coerceIn(0.55f, 0.95f)
+        val safeFloor = reviewFloor.coerceIn(0.30f, safeAuto - 0.05f)
         context.farzDataStore.edit {
-            it[Keys.DEFAULT_THRESHOLD] = autoMatch.coerceIn(0.50f, 0.95f)
-            it[Keys.REVIEW_FLOOR] = reviewFloor.coerceIn(0.35f, autoMatch - 0.05f)
+            it[Keys.DEFAULT_THRESHOLD] = safeAuto
+            it[Keys.REVIEW_FLOOR] = safeFloor
         }
+    }
+
+    suspend fun setDefaultCurrency(currency: String) {
+        context.farzDataStore.edit { it[Keys.DEFAULT_CURRENCY] = currency.uppercase() }
     }
 
     suspend fun setLastScanTimestamp(timestamp: Long) {
         context.farzDataStore.edit { it[Keys.LAST_SCAN_TS] = timestamp }
-    }
-
-    suspend fun setBlockOtpStorage(enabled: Boolean) {
-        context.farzDataStore.edit { it[Keys.BLOCK_OTP] = enabled }
     }
 }
