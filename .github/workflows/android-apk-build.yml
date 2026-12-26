@@ -1,0 +1,238 @@
+name: Build FARZ Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - development
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk-build.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    name: Build, Test & Verify Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Android project directory and Gradle metadata
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "android/settings.gradle.kts" ] || [ -f "android/settings.gradle" ]; then
+            PROJECT_DIR="android"
+          elif [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
+            PROJECT_DIR="."
+          else
+            echo "::error::Could not find settings.gradle(.kts) at repository root or in ./android"
+            exit 1
+          fi
+
+          # Detect application module dynamically (skip root build.gradle with `apply false`)
+          APP_GRADLE=""
+          while IFS= read -r candidate; do
+            if grep -qE 'applicationId\s*=?\s*"[^"]+"' "$candidate"; then
+              APP_GRADLE="$candidate"
+              break
+            fi
+          done < <(find "$PROJECT_DIR" -maxdepth 3 \( -name "build.gradle.kts" -o -name "build.gradle" \) | sort)
+          if [ -z "$APP_GRADLE" ]; then
+            echo "::error::Could not locate an Android application module inside $PROJECT_DIR"
+            exit 1
+          fi
+          APP_MODULE_DIR="$(dirname "$APP_GRADLE")"
+          APP_MODULE_NAME="${APP_MODULE_DIR#$PROJECT_DIR/}"
+
+          # Parse applicationId, versionCode, versionName from Gradle configuration
+          APP_ID=$(grep -oE 'applicationId\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "unknown")
+          VERSION_CODE=$(grep -oE 'versionCode\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "0")
+          VERSION_NAME=$(grep -oE 'versionName\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "0.0.0")
+          HAS_WRAPPER_JAR="false"
+          if [ -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" ] && [ -f "$PROJECT_DIR/gradlew" ]; then
+            HAS_WRAPPER_JAR="true"
+          fi
+
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "app_module_dir=$APP_MODULE_DIR" >> "$GITHUB_OUTPUT"
+          echo "app_module_name=$APP_MODULE_NAME" >> "$GITHUB_OUTPUT"
+          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "has_wrapper_jar=$HAS_WRAPPER_JAR" >> "$GITHUB_OUTPUT"
+          echo "Detected project=$PROJECT_DIR module=$APP_MODULE_NAME appId=$APP_ID v${VERSION_NAME} (${VERSION_CODE})"
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 35 & Build Tools
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Validate Gradle wrapper (when wrapper JAR is present)
+        if: steps.meta.outputs.has_wrapper_jar == 'true'
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Setup Gradle & restore dependency cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.meta.outputs.has_wrapper_jar == 'true' && '' || '8.9' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/development' }}
+
+      - name: Grant execute permission for gradlew
+        if: steps.meta.outputs.has_wrapper_jar == 'true'
+        shell: bash
+        working-directory: ${{ steps.meta.outputs.project_dir }}
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        shell: bash
+        working-directory: ${{ steps.meta.outputs.project_dir }}
+        run: |
+          GRADLE_CMD="gradle"
+          if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
+            GRADLE_CMD="./gradlew"
+          fi
+          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:testDebugUnitTest" --stacktrace
+
+      - name: Run Android Lint (Debug)
+        id: lint
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ steps.meta.outputs.project_dir }}
+        run: |
+          GRADLE_CMD="gradle"
+          if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
+            GRADLE_CMD="./gradlew"
+          fi
+          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:lintDebug" --stacktrace
+
+      - name: Upload Android Lint Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FARZ-Android-Lint-Report
+          if-no-files-found: ignore
+          retention-days: 14
+          path: ${{ steps.meta.outputs.app_module_dir }}/build/reports/lint-results-debug.html
+
+      - name: Build Debug APK
+        shell: bash
+        working-directory: ${{ steps.meta.outputs.project_dir }}
+        run: |
+          GRADLE_CMD="gradle"
+          if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
+            GRADLE_CMD="./gradlew"
+          fi
+          $GRADLE_CMD --no-daemon ":${{ steps.meta.outputs.app_module_name }}:assembleDebug" --stacktrace
+
+      - name: Verify APK, inspect package info, and stage artifact
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_SOURCE=$(find "${{ steps.meta.outputs.app_module_dir }}/build/outputs/apk/debug" -maxdepth 2 -name "*.apk" | head -n 1 || true)
+          if [ -z "$APK_SOURCE" ] || [ ! -s "$APK_SOURCE" ]; then
+            echo "::error::Expected non-empty Debug APK not found under ${{ steps.meta.outputs.app_module_dir }}/build/outputs/apk/debug"
+            exit 1
+          fi
+
+          VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          VERSION_CODE="${{ steps.meta.outputs.version_code }}"
+          APK_NAME="FARZ-v${VERSION_NAME}-debug.apk"
+          STAGING_DIR="build-artifact"
+          mkdir -p "$STAGING_DIR"
+          cp "$APK_SOURCE" "$STAGING_DIR/$APK_NAME"
+
+          FILE_SIZE=$(stat -c%s "$STAGING_DIR/$APK_NAME")
+          FILE_SIZE_HUMAN=$(du -h "$STAGING_DIR/$APK_NAME" | cut -f1)
+          SHA256=$(sha256sum "$STAGING_DIR/$APK_NAME" | awk '{print $1}')
+          BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          # Inspect actual APK package info via aapt2
+          AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/aapt2"
+          if [ -x "$AAPT2" ]; then
+            BADGING=$("$AAPT2" dump badging "$STAGING_DIR/$APK_NAME" | grep -E "^package:|^application-label|^sdkVersion|^targetSdkVersion" | head -n 8 || true)
+          else
+            BADGING="aapt2 unavailable at $AAPT2"
+          fi
+
+          cat > "$STAGING_DIR/build-info.txt" <<EOF
+          Application: FARZ (فرز)
+          APK Filename: $APK_NAME
+          Application ID: ${{ steps.meta.outputs.app_id }} (debug suffix applied on device)
+          Version Name: $VERSION_NAME
+          Version Code: $VERSION_CODE
+          Build Type: debug
+          Git Commit SHA: ${{ github.sha }}
+          Git Ref: ${{ github.ref_name }}
+          Build Date (UTC): $BUILD_DATE
+          File Size: $FILE_SIZE_HUMAN ($FILE_SIZE bytes)
+          SHA-256: $SHA256
+          Lint Outcome: ${{ steps.lint.outcome }}
+
+          Package Verification:
+          $BADGING
+          EOF
+
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$FILE_SIZE_HUMAN" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
+          cat "$STAGING_DIR/build-info.txt"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FARZ-Android-APK
+          path: |
+            build-artifact/${{ steps.apk.outputs.apk_name }}
+            build-artifact/build-info.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Write GitHub Actions build summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## FARZ (فرز) Android Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Application ID** | \`${{ steps.meta.outputs.app_id }}\` (debug adds \`.debug\`) |"
+            echo "| **Version** | \`v${{ steps.meta.outputs.version_name }}\` (code \`${{ steps.meta.outputs.version_code }}\`) |"
+            echo "| **Build Type** | Debug APK |"
+            echo "| **Artifact Name** | \`FARZ-Android-APK\` |"
+            echo "| **APK File** | \`${{ steps.apk.outputs.apk_name }}\` (${{ steps.apk.outputs.apk_size }}) |"
+            echo "| **SHA-256** | \`${{ steps.apk.outputs.sha256 }}\` |"
+            echo "| **Commit** | \`${{ github.sha }}\` |"
+            echo "| **Build Date (UTC)** | \`${{ steps.apk.outputs.build_date }}\` |"
+            echo "| **Lint Outcome** | \`${{ steps.lint.outcome }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

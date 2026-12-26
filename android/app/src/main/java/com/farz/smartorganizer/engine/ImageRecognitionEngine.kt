@@ -75,7 +75,7 @@ class ImageRecognitionEngine @Inject constructor(
             val dHash = computeDHash(scaled)
             val embedding = computeVisualEmbedding(scaled)
             val ocrText = runOnDeviceOcr(bitmap)
-            scaled.recycle()
+            if (scaled !== bitmap) scaled.recycle()
 
             ExtractedImageFeatures(
                 contentHash = contentHash,

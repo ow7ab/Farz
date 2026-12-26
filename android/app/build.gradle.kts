@@ -23,7 +23,30 @@ android {
         }
 
         // Default Arabic RTL + English resources
-        resourceConfigurations += listOf("ar", "en")
+        androidResources {
+            localeFilters += listOf("ar", "en")
+        }
+    }
+
+    val releaseStorePath = System.getenv("FARZ_KEYSTORE_PATH")
+    val releaseStorePassword = System.getenv("FARZ_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("FARZ_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("FARZ_KEY_PASSWORD")
+    val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank() &&
+        file(releaseStorePath).exists()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -34,8 +57,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Release signing requires user-provided keystore via gradle.properties or env vars.
-            // Never commit private keystores or passwords into source control.
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
