@@ -486,6 +486,20 @@ class FarzViewModel @Inject constructor(
                     val nextUris = pendingLegacyRemaining.map { it.second }.distinct()
                     when (val nextPrep = MediaDeleteHelper.preparePermanentDelete(context, nextUris)) {
                         is PermanentDeletePrepResult.RequiresConsent -> {
+                            if (nextPrep.remainingLegacyUris.isNotEmpty()) {
+                                val stillPending = nextPrep.remainingLegacyUris.toSet()
+                                val deletedIds = pendingLegacyRemaining
+                                    .filter { !stillPending.contains(it.second) }
+                                    .map { it.first }
+                                    .distinct()
+                                if (deletedIds.isNotEmpty()) {
+                                    galleryDao.deleteImagesByIds(deletedIds)
+                                    pendingLegacyDeletedCount += deletedIds.size
+                                }
+                                pendingLegacyRemaining = pendingLegacyRemaining
+                                    .filter { stillPending.contains(it.second) }
+                                    .toMutableList()
+                            }
                             _deleteConsentSender.value = nextPrep.intentSender
                             return@launch
                         }
