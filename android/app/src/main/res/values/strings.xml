@@ -44,4 +44,16 @@
     <string name="status_unrecognized">غير معروف</string>
 
     <string name="privacy_banner">تعمل جميع وظائف فرز محلياً بالكامل بدون إنترنت. لا يتم رفع أي إيصالات أو نصوص OCR إلى أي خادم خارجي، وتُحسب المبالغ بوحدات العملة الصحيحة دون تقريب عشري.</string>
+
+    <string name="scan_channel_name">فحص المعرض في الخلفية</string>
+    <string name="scan_channel_desc">إشعار تقدم فحص الإيصالات أثناء العمل في الخلفية</string>
+    <string name="scan_notif_title">جاري فحص صور الإيصالات…</string>
+    <string name="scan_notif_done_title">اكتمل فحص الإيصالات</string>
+    <string name="scan_bg_hint">يمكنك الخروج من التطبيق — سيستمر الفحص تلقائياً في الخلفية.</string>
+    <string name="action_stop_scan">إيقاف الفحص</string>
+    <string name="scan_no_templates">أضف قالب إيصال واحداً على الأقل قبل بدء الفحص لتسريع التعرف وتجنب فحص الصور غير المرتبطة.</string>
+
+    <string name="action_delete_permanent">حذف نهائي من الجهاز</string>
+    <string name="action_remove_app_only">إزالة من التطبيق فقط</string>
+    <string name="delete_dialog_title">خيارات حذف الصور</string>
 </resources>

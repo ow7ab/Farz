@@ -43,4 +43,16 @@
     <string name="status_unrecognized">Not Recognized</string>
 
     <string name="privacy_banner">FARZ operates strictly offline. Receipt images and OCR text never leave your device, and all financial totals use exact integer minor currency units.</string>
+
+    <string name="scan_channel_name">Background Gallery Scan</string>
+    <string name="scan_channel_desc">Progress notification while FARZ scans receipts in the background</string>
+    <string name="scan_notif_title">Scanning receipt photos…</string>
+    <string name="scan_notif_done_title">Receipt scan complete</string>
+    <string name="scan_bg_hint">You can leave the app — scanning continues in the background.</string>
+    <string name="action_stop_scan">Stop Scan</string>
+    <string name="scan_no_templates">Add at least one receipt template before scanning so FARZ skips unrelated photos.</string>
+
+    <string name="action_delete_permanent">Delete Permanently from Device</string>
+    <string name="action_remove_app_only">Remove from App Only</string>
+    <string name="delete_dialog_title">Photo Deletion Options</string>
 </resources>

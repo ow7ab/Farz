@@ -106,6 +106,9 @@ interface GalleryDao {
     @Query("SELECT mediaStoreId, dateModified FROM indexed_images")
     suspend fun getIndexedSignatures(): List<MediaStoreSignature>
 
+    @Query("SELECT id, mediaStoreId, dateModified, isArchived FROM indexed_images")
+    suspend fun getImageMetaSignatures(): List<ImageMetaSignature>
+
     @Query("SELECT * FROM indexed_images WHERE mediaStoreId = :mediaStoreId LIMIT 1")
     suspend fun getByMediaStoreId(mediaStoreId: Long): IndexedImageEntity?
 
@@ -121,6 +124,9 @@ interface GalleryDao {
     @Query("UPDATE indexed_images SET isArchived = :archived WHERE id IN (:ids)")
     suspend fun setArchived(ids: List<String>, archived: Boolean)
 
+    @Query("DELETE FROM indexed_images WHERE id IN (:ids)")
+    suspend fun deleteImagesByIds(ids: List<String>)
+
     @Query("SELECT * FROM scan_history ORDER BY startedAt DESC")
     fun observeScanHistory(): Flow<List<ScanHistoryEntity>>
 
@@ -134,6 +140,13 @@ interface GalleryDao {
 data class MediaStoreSignature(
     val mediaStoreId: Long,
     val dateModified: Long
+)
+
+data class ImageMetaSignature(
+    val id: String,
+    val mediaStoreId: Long,
+    val dateModified: Long,
+    val isArchived: Boolean
 )
 
 @Dao

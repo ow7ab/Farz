@@ -2,6 +2,7 @@ package com.farz.smartorganizer.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
@@ -63,6 +64,19 @@ class FarzViewModel @Inject constructor(
 
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
+
+    private val _deleteMessage = MutableStateFlow<String?>(null)
+    val deleteMessage: StateFlow<String?> = _deleteMessage.asStateFlow()
+
+    private val _deleteConsentSender = MutableStateFlow<IntentSender?>(null)
+    val deleteConsentSender: StateFlow<IntentSender?> = _deleteConsentSender.asStateFlow()
+
+    private val _needsLegacyWritePermission = MutableStateFlow(false)
+    val needsLegacyWritePermission: StateFlow<Boolean> = _needsLegacyWritePermission.asStateFlow()
+
+    private var pendingDeleteRows: List<ReceiptArchiveRow> = emptyList()
+    private var pendingLegacyRemaining: MutableList<Pair<String, Uri>> = mutableListOf()
+    private var pendingLegacyDeletedCount: Int = 0
 
     val settings: StateFlow<FarzSettings> = preferencesRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FarzSettings())
@@ -143,6 +157,22 @@ class FarzViewModel @Inject constructor(
         _exportMessage.value = null
     }
 
+    fun clearDeleteMessage() {
+        _deleteMessage.value = null
+    }
+
+    fun clearDeleteConsentSender() {
+        _deleteConsentSender.value = null
+    }
+
+    fun clearNeedsLegacyWritePermission() {
+        _needsLegacyWritePermission.value = false
+    }
+
+    fun cancelScan() {
+        WorkManager.getInstance(context).cancelUniqueWork(ReceiptScanWorker.UNIQUE_WORK_NAME)
+    }
+
     fun triggerScan(fullRescan: Boolean = false, rangeStartSec: Long? = null, rangeEndSec: Long? = null) {
         refreshAccessState()
         if (_accessState.value == GalleryAccessState.DENIED) return
@@ -156,9 +186,10 @@ class FarzViewModel @Inject constructor(
         val req = OneTimeWorkRequestBuilder<ReceiptScanWorker>()
             .setInputData(data)
             .build()
+        val policy = if (fullRescan) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
         WorkManager.getInstance(context).enqueueUniqueWork(
             ReceiptScanWorker.UNIQUE_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
+            policy,
             req
         )
     }
@@ -359,6 +390,129 @@ class FarzViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             transactionDao.bulkArchive(ids, System.currentTimeMillis())
             selection.clear()
+        }
+    }
+
+    fun archiveSingleReceipt(row: ReceiptArchiveRow) {
+        viewModelScope.launch(Dispatchers.IO) {
+            transactionDao.bulkArchive(listOf(row.transactionId), System.currentTimeMillis())
+        }
+    }
+
+    fun requestPermanentDeleteSelected() {
+        val selected = selection.selectedIds.value
+        if (selected.isEmpty()) return
+        val targets = archiveRows.value.filter { selected.contains(it.transactionId) }
+        requestPermanentDeleteRows(targets)
+    }
+
+    fun requestPermanentDeleteRows(rows: List<ReceiptArchiveRow>) {
+        if (rows.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val validPairs = rows.mapNotNull { row ->
+                val uri = runCatching { Uri.parse(row.uriString) }.getOrNull()?.takeIf { it.scheme == "content" }
+                if (uri != null) row.imageId to uri else null
+            }
+            val uris = validPairs.map { it.second }.distinct()
+            if (uris.isEmpty()) {
+                _deleteMessage.value = "No valid gallery URIs found to delete"
+                return@launch
+            }
+
+            pendingDeleteRows = rows
+            pendingLegacyRemaining = mutableListOf()
+            pendingLegacyDeletedCount = 0
+
+            when (val prep = MediaDeleteHelper.preparePermanentDelete(context, uris)) {
+                is PermanentDeletePrepResult.RequiresConsent -> {
+                    if (prep.remainingLegacyUris.isNotEmpty()) {
+                        pendingLegacyRemaining = validPairs
+                            .filter { prep.remainingLegacyUris.contains(it.second) }
+                            .toMutableList()
+                    }
+                    _deleteConsentSender.value = prep.intentSender
+                }
+                is PermanentDeletePrepResult.NeedsLegacyWritePermission -> {
+                    _needsLegacyWritePermission.value = true
+                }
+                is PermanentDeletePrepResult.Completed -> {
+                    val imgIds = rows.map { it.imageId }.distinct()
+                    galleryDao.deleteImagesByIds(imgIds)
+                    selection.clear()
+                    pendingDeleteRows = emptyList()
+                    _deleteMessage.value = "Deleted ${prep.deletedCount} image(s) permanently"
+                }
+                is PermanentDeletePrepResult.Error -> {
+                    pendingDeleteRows = emptyList()
+                    _deleteMessage.value = prep.message
+                }
+            }
+        }
+    }
+
+    fun onLegacyWritePermissionResult(granted: Boolean) {
+        _needsLegacyWritePermission.value = false
+        if (!granted) {
+            pendingDeleteRows = emptyList()
+            _deleteMessage.value = "Storage permission denied — photos were not deleted"
+            return
+        }
+        val rows = pendingDeleteRows
+        if (rows.isNotEmpty()) {
+            requestPermanentDeleteRows(rows)
+        }
+    }
+
+    fun onPermanentDeleteConsentResult(granted: Boolean) {
+        _deleteConsentSender.value = null
+        val rows = pendingDeleteRows
+        if (!granted) {
+            pendingDeleteRows = emptyList()
+            pendingLegacyRemaining.clear()
+            pendingLegacyDeletedCount = 0
+            _deleteMessage.value = "Permanent deletion cancelled"
+            return
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            if (pendingLegacyRemaining.isNotEmpty()) {
+                val current = pendingLegacyRemaining.removeAt(0)
+                val deleted = MediaDeleteHelper.deleteSingleAfterLegacyConsent(context, current.second)
+                if (deleted) {
+                    galleryDao.deleteImagesByIds(listOf(current.first))
+                    pendingLegacyDeletedCount++
+                }
+                if (pendingLegacyRemaining.isNotEmpty()) {
+                    val nextUris = pendingLegacyRemaining.map { it.second }.distinct()
+                    when (val nextPrep = MediaDeleteHelper.preparePermanentDelete(context, nextUris)) {
+                        is PermanentDeletePrepResult.RequiresConsent -> {
+                            _deleteConsentSender.value = nextPrep.intentSender
+                            return@launch
+                        }
+                        is PermanentDeletePrepResult.Completed -> {
+                            val remainingIds = pendingLegacyRemaining.map { it.first }.distinct()
+                            galleryDao.deleteImagesByIds(remainingIds)
+                            pendingLegacyDeletedCount += nextPrep.deletedCount
+                        }
+                        else -> Unit
+                    }
+                }
+                val totalDeleted = pendingLegacyDeletedCount
+                pendingLegacyRemaining.clear()
+                pendingLegacyDeletedCount = 0
+                pendingDeleteRows = emptyList()
+                selection.clear()
+                _deleteMessage.value = "Deleted $totalDeleted image(s) permanently"
+            } else {
+                // Android 11+ MediaStore.createDeleteRequest already deleted the files upon RESULT_OK
+                val imageIds = rows.map { it.imageId }.distinct()
+                if (imageIds.isNotEmpty()) {
+                    galleryDao.deleteImagesByIds(imageIds)
+                }
+                selection.clear()
+                pendingDeleteRows = emptyList()
+                _deleteMessage.value = "Deleted ${imageIds.size} image(s) permanently"
+            }
         }
     }
 

@@ -1,12 +1,23 @@
 package com.farz.smartorganizer.worker
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.provider.MediaStore
+import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.farz.smartorganizer.MainActivity
+import com.farz.smartorganizer.R
 import com.farz.smartorganizer.data.local.dao.GalleryDao
 import com.farz.smartorganizer.data.local.dao.TemplateDao
 import com.farz.smartorganizer.data.local.dao.TransactionDao
@@ -22,11 +33,10 @@ import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 /**
- * Incremental MediaStore scanner running off the main thread via WorkManager.
- * - Detects new, modified, and missing/deleted gallery images.
- * - Avoids repeating OCR on unchanged indexed images.
- * - Supports full rescan and optional date-range scanning.
- * - Reports live progress and never crashes when permission is revoked.
+ * Fast, background-resilient MediaStore scanner running via WorkManager Foreground Service.
+ * - Keeps scanning uninterrupted when the user leaves the app or locks the screen.
+ * - Runs a fast visual pre-filter BEFORE ML Kit OCR so unrelated photos finish in milliseconds.
+ * - Checkpoints progress periodically and supports instant incremental resumes & cancel action.
  */
 @HiltWorker
 class ReceiptScanWorker @AssistedInject constructor(
@@ -39,23 +49,42 @@ class ReceiptScanWorker @AssistedInject constructor(
     private val preferencesRepository: PreferencesRepository
 ) : CoroutineWorker(appContext, workerParams) {
 
+    private val notificationManager: NotificationManager by lazy {
+        applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        ensureNotificationChannel()
+        return buildForegroundInfo(scanned = 0, total = 0, matched = 0)
+    }
+
     override suspend fun doWork(): Result {
         if (!MediaPermissionHelper.canReadAnyImages(applicationContext)) {
             return Result.failure(workDataOf("error" to "permission_denied"))
         }
+
+        ensureNotificationChannel()
+        tryPromoteToForeground(scanned = 0, total = 0, matched = 0)
 
         val fullRescan = inputData.getBoolean(KEY_FULL_RESCAN, false)
         val rangeStartSec = inputData.getLong(KEY_RANGE_START_SEC, -1L).takeIf { it > 0L }
         val rangeEndSec = inputData.getLong(KEY_RANGE_END_SEC, -1L).takeIf { it > 0L }
         val trigger = inputData.getString(KEY_TRIGGER_SOURCE) ?: if (fullRescan) "RESCAN" else "MANUAL"
 
+        val templates = templateDao.getEnabledTemplates()
+        val samples = templateDao.getAllSamples()
+        val enabledTemplateIds = templates.map { it.id }.toSet()
+        val activeSamples = samples.filter { enabledTemplateIds.contains(it.templateId) }
+
+        if (templates.isEmpty() || activeSamples.isEmpty()) {
+            return Result.failure(workDataOf("error" to "no_templates"))
+        }
+
         val startedAt = System.currentTimeMillis()
         val scanId = UUID.randomUUID().toString()
         val prefs = preferencesRepository.settingsFlow.first()
-        val templates = templateDao.getEnabledTemplates()
-        val samples = templateDao.getAllSamples()
         val bankProfiles = templateDao.getEnabledBankProfiles()
-        val existingMap = galleryDao.getIndexedSignatures().associate { it.mediaStoreId to it.dateModified }
+        val existingMetaMap = galleryDao.getImageMetaSignatures().associateBy { it.mediaStoreId }
 
         var scanned = 0
         var newlyIndexed = 0
@@ -63,7 +92,9 @@ class ReceiptScanWorker @AssistedInject constructor(
         var matchedReceipts = 0
         var requiresReview = 0
         var removedMissing = 0
+        var ocrExecuted = 0
         var maxTimestamp = maxOf(prefs.lastScanTimestamp, galleryDao.getLastCompletedScanTimestamp())
+        var lastProgressEmitMs = 0L
 
         galleryDao.upsertScanHistory(
             ScanHistoryEntity(
@@ -96,16 +127,16 @@ class ReceiptScanWorker @AssistedInject constructor(
         val selectionParts = mutableListOf<String>()
         val selectionArgs = mutableListOf<String>()
         if (rangeStartSec != null) {
-            selectionParts += "${MediaStore.Images.Media.DATE_MODIFIED} >= ?"
-            selectionArgs += rangeStartSec.toString()
+            selectionParts.add("${MediaStore.Images.Media.DATE_MODIFIED} >= ?")
+            selectionArgs.add(rangeStartSec.toString())
         }
         if (rangeEndSec != null) {
-            selectionParts += "${MediaStore.Images.Media.DATE_MODIFIED} <= ?"
-            selectionArgs += rangeEndSec.toString()
+            selectionParts.add("${MediaStore.Images.Media.DATE_MODIFIED} <= ?")
+            selectionArgs.add(rangeEndSec.toString())
         }
         val selection = selectionParts.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
         val args = selectionArgs.takeIf { it.isNotEmpty() }?.toTypedArray()
-        val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} ASC"
+        val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} DESC"
 
         val seenMediaIds = mutableSetOf<Long>()
 
@@ -124,8 +155,11 @@ class ReceiptScanWorker @AssistedInject constructor(
                 val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
                 val modCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
 
+                reportProgress(0, total, 0)
+
                 while (cursor.moveToNext()) {
                     if (isStopped) {
+                        preferencesRepository.setLastScanTimestamp(maxTimestamp)
                         galleryDao.upsertScanHistory(
                             ScanHistoryEntity(
                                 scanId, startedAt, System.currentTimeMillis(), "CANCELLED",
@@ -138,58 +172,117 @@ class ReceiptScanWorker @AssistedInject constructor(
 
                     val mediaId = cursor.getLong(idCol)
                     val dateModMs = cursor.getLong(modCol) * 1000L
-                    seenMediaIds += mediaId
+                    seenMediaIds.add(mediaId)
                     if (dateModMs > maxTimestamp) maxTimestamp = dateModMs
                     scanned++
 
-                    val prevMod = existingMap[mediaId]
-                    val unchanged = prevMod != null && prevMod == dateModMs
+                    val nowMs = System.currentTimeMillis()
+                    if (scanned == 1 || scanned == total || scanned % 10 == 0 || (nowMs - lastProgressEmitMs) >= 600L) {
+                        lastProgressEmitMs = nowMs
+                        reportProgress(scanned, total, matchedReceipts)
+                    }
+                    if (scanned % 25 == 0) {
+                        preferencesRepository.setLastScanTimestamp(maxTimestamp)
+                    }
+
+                    val existingMeta = existingMetaMap[mediaId]
+                    val unchanged = existingMeta != null && existingMeta.dateModified == dateModMs
                     if (unchanged && !fullRescan) {
                         skippedUnchanged++
                         continue
                     }
 
                     val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
-                    val existingImage = galleryDao.getByMediaStoreId(mediaId)
-                    val imageEntity: IndexedImageEntity = if (unchanged && existingImage != null) {
-                        existingImage
+
+                    // Fast Phase 1: check cached visual embedding on fullRescan if present, else decode 256px thumbnail
+                    val cachedImage = if (unchanged && existingMeta != null) {
+                        galleryDao.getByMediaStoreId(mediaId)
                     } else {
-                        val features = recognitionEngine.extractFeatures(uri) ?: continue
-                        IndexedImageEntity(
-                            id = existingImage?.id ?: UUID.randomUUID().toString(),
-                            mediaStoreId = mediaId,
-                            uriString = uri.toString(),
-                            displayName = cursor.getString(nameCol) ?: "receipt_$mediaId",
-                            mimeType = cursor.getString(mimeCol) ?: "image/jpeg",
-                            sizeBytes = cursor.getLong(sizeCol),
-                            width = features.width,
-                            height = features.height,
-                            dateModified = dateModMs,
-                            contentHash = features.contentHash,
-                            dHash = features.dHash,
-                            embeddingBlob = ReceiptRecognitionEngine.encodeVector(features.embedding),
-                            layoutSignature = features.layoutSignature,
-                            ocrText = features.ocrText,
-                            isMissingFromGallery = false,
-                            isArchived = existingImage?.isArchived ?: false
-                        ).also {
-                            galleryDao.upsertImage(it)
-                            if (existingImage == null) newlyIndexed++
-                        }
+                        null
                     }
+
+                    val visualEmbedding: FloatArray
+                    val visualDHash: String
+                    val visualLayout: String
+                    val imgWidth: Int
+                    val imgHeight: Int
+
+                    if (cachedImage != null && cachedImage.embeddingBlob.isNotBlank() && cachedImage.layoutSignature.isNotBlank()) {
+                        visualEmbedding = ReceiptRecognitionEngine.decodeVector(cachedImage.embeddingBlob)
+                        visualDHash = cachedImage.dHash
+                        visualLayout = cachedImage.layoutSignature
+                        imgWidth = cachedImage.width
+                        imgHeight = cachedImage.height
+                    } else {
+                        val fastVisual = recognitionEngine.extractVisualFeatures(uri) ?: continue
+                        visualEmbedding = fastVisual.embedding
+                        visualDHash = fastVisual.dHash
+                        visualLayout = fastVisual.layoutSignature
+                        imgWidth = fastVisual.width
+                        imgHeight = fastVisual.height
+                    }
+
+                    // Fast visual recall gate: skip expensive ML Kit OCR on non-receipt photos!
+                    val isVisualCandidate = recognitionEngine.passesVisualPreFilter(
+                        embedding = visualEmbedding,
+                        dHash = visualDHash,
+                        layoutSignature = visualLayout,
+                        templates = templates,
+                        samples = activeSamples,
+                        reviewFloor = prefs.reviewFloor
+                    )
+
+                    val ocrText: String
+                    val contentHash: String
+                    if (isVisualCandidate) {
+                        if (cachedImage != null && cachedImage.ocrText.isNotBlank() && cachedImage.contentHash.isNotBlank()) {
+                            ocrText = cachedImage.ocrText
+                            contentHash = cachedImage.contentHash
+                        } else {
+                            val ocrAndHash = recognitionEngine.extractOcrAndHash(uri)
+                            ocrText = ocrAndHash.ocrText
+                            contentHash = ocrAndHash.contentHash
+                            ocrExecuted++
+                        }
+                    } else {
+                        ocrText = cachedImage?.ocrText ?: ""
+                        contentHash = cachedImage?.contentHash ?: ""
+                    }
+
+                    val imageEntity = IndexedImageEntity(
+                        id = existingMeta?.id ?: UUID.randomUUID().toString(),
+                        mediaStoreId = mediaId,
+                        uriString = uri.toString(),
+                        displayName = cursor.getString(nameCol) ?: "receipt_$mediaId",
+                        mimeType = cursor.getString(mimeCol) ?: "image/jpeg",
+                        sizeBytes = cursor.getLong(sizeCol),
+                        width = imgWidth,
+                        height = imgHeight,
+                        dateModified = dateModMs,
+                        contentHash = contentHash,
+                        dHash = visualDHash,
+                        embeddingBlob = ReceiptRecognitionEngine.encodeVector(visualEmbedding),
+                        layoutSignature = visualLayout,
+                        ocrText = ocrText,
+                        isMissingFromGallery = false,
+                        isArchived = existingMeta?.isArchived ?: false
+                    )
+                    galleryDao.upsertImage(imageEntity)
+                    if (existingMeta == null) newlyIndexed++
+
+                    if (!isVisualCandidate) continue
 
                     // Preserve manual user overrides on re-scan
                     val existingReceipt = transactionDao.getReceiptByImageId(imageEntity.id)
                     if (existingReceipt?.userOverridden == true) continue
 
-                    val emb = ReceiptRecognitionEngine.decodeVector(imageEntity.embeddingBlob)
                     val stageA = recognitionEngine.classifyStageA(
-                        embedding = emb,
+                        embedding = visualEmbedding,
                         dHash = imageEntity.dHash,
                         layoutSignature = imageEntity.layoutSignature,
                         ocrText = imageEntity.ocrText,
                         templates = templates,
-                        samples = samples,
+                        samples = activeSamples,
                         reviewFloor = prefs.reviewFloor
                     )
 
@@ -201,7 +294,6 @@ class ReceiptScanWorker @AssistedInject constructor(
                         bankProfiles = bankProfiles
                     )
 
-                    // Guard against false positives with zero receipt signals
                     val finalStatus = when {
                         stageA.status == RecognitionStatus.HIGH_CONFIDENCE &&
                             extracted.amountMinor != null &&
@@ -256,8 +348,6 @@ class ReceiptScanWorker @AssistedInject constructor(
                     transactionDao.saveReceiptAndTransaction(receiptEntity, txEntity)
                     matchedReceipts++
                     if (!isConfirmed) requiresReview++
-
-                    setProgress(workDataOf("scanned" to scanned, "total" to total, "matched" to matchedReceipts))
                 }
             }
         } catch (_: SecurityException) {
@@ -273,9 +363,8 @@ class ReceiptScanWorker @AssistedInject constructor(
 
         // Detect deleted/missing gallery images (only on unbounded full gallery scans)
         if (rangeStartSec == null && rangeEndSec == null) {
-            val allIndexed = galleryDao.getAllImages()
-            val missingIds = allIndexed
-                .filter { !seenMediaIds.contains(it.mediaStoreId) && !it.isMissingFromGallery }
+            val missingIds = existingMetaMap.values
+                .filter { !seenMediaIds.contains(it.mediaStoreId) }
                 .map { it.id }
             if (missingIds.isNotEmpty()) {
                 galleryDao.markMissingFromGallery(missingIds, true)
@@ -311,14 +400,111 @@ class ReceiptScanWorker @AssistedInject constructor(
             )
         )
 
+        showCompletionNotification(scanned, matchedReceipts, requiresReview)
+
         return Result.success(
             workDataOf(
                 "scanned" to scanned,
                 "matched" to matchedReceipts,
                 "review" to requiresReview,
-                "duplicates" to duplicates.size
+                "duplicates" to duplicates.size,
+                "ocr_runs" to ocrExecuted
             )
         )
+    }
+
+    private suspend fun reportProgress(scanned: Int, total: Int, matched: Int) {
+        setProgress(workDataOf("scanned" to scanned, "total" to total, "matched" to matched))
+        runCatching {
+            notificationManager.notify(NOTIFICATION_ID, buildProgressNotification(scanned, total, matched))
+        }
+    }
+
+    private suspend fun tryPromoteToForeground(scanned: Int, total: Int, matched: Int) {
+        runCatching {
+            setForeground(buildForegroundInfo(scanned, total, matched))
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                applicationContext.getString(R.string.scan_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = applicationContext.getString(R.string.scan_channel_desc)
+                setShowBadge(false)
+            }
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildProgressNotification(scanned: Int, total: Int, matched: Int): android.app.Notification {
+        val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            applicationContext,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val cancelPending = WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)
+
+        val contentText = if (total > 0) {
+            "$scanned / $total  •  +$matched"
+        } else {
+            "$scanned  •  +$matched"
+        }
+
+        return NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle(applicationContext.getString(R.string.scan_notif_title))
+            .setContentText(contentText)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setProgress(total.coerceAtLeast(0), scanned.coerceAtLeast(0), total <= 0)
+            .setContentIntent(openPending)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                applicationContext.getString(R.string.action_stop_scan),
+                cancelPending
+            )
+            .build()
+    }
+
+    private fun buildForegroundInfo(scanned: Int, total: Int, matched: Int): ForegroundInfo {
+        val notification = buildProgressNotification(scanned, total, matched)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun showCompletionNotification(scanned: Int, matched: Int, review: Int) {
+        runCatching {
+            val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openPending = PendingIntent.getActivity(
+                applicationContext,
+                1,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(applicationContext.getString(R.string.scan_notif_done_title))
+                .setContentText("scanned: $scanned  •  matched: $matched  •  review: $review")
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(openPending)
+                .build()
+            notificationManager.notify(DONE_NOTIFICATION_ID, notification)
+        }
     }
 
     companion object {
@@ -327,5 +513,8 @@ class ReceiptScanWorker @AssistedInject constructor(
         const val KEY_RANGE_END_SEC = "range_end_sec"
         const val KEY_TRIGGER_SOURCE = "trigger_source"
         const val UNIQUE_WORK_NAME = "farz_receipt_gallery_scan"
+        private const val CHANNEL_ID = "farz_scan_channel"
+        private const val NOTIFICATION_ID = 4101
+        private const val DONE_NOTIFICATION_ID = 4102
     }
 }

@@ -1,9 +1,15 @@
 package com.farz.smartorganizer.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +56,8 @@ fun FarzApp(viewModel: FarzViewModel) {
     var activeTab by remember { mutableStateOf(FarzTab.DASHBOARD) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val accessState by viewModel.accessState.collectAsStateWithLifecycle()
+    val deleteConsentSender by viewModel.deleteConsentSender.collectAsStateWithLifecycle()
+    val needsLegacyWrite by viewModel.needsLegacyWritePermission.collectAsStateWithLifecycle()
     val isArabic = settings.language == "ar"
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -57,8 +66,51 @@ fun FarzApp(viewModel: FarzViewModel) {
         viewModel.refreshAccessState()
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // Scan runs regardless; granting POST_NOTIFICATIONS displays the background progress notification
+    }
+
+    val deleteIntentSenderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.onPermanentDeleteConsentResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val legacyWriteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onLegacyWritePermissionResult(granted)
+    }
+
+    LaunchedEffect(deleteConsentSender) {
+        val sender = deleteConsentSender ?: return@LaunchedEffect
+        deleteIntentSenderLauncher.launch(IntentSenderRequest.Builder(sender).build())
+    }
+
+    LaunchedEffect(needsLegacyWrite) {
+        if (needsLegacyWrite) {
+            legacyWriteLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
     val requestGalleryPermission: () -> Unit = {
         permissionLauncher.launch(MediaPermissionHelper.requiredPermissions())
+    }
+
+    val context = LocalContext.current
+    val startScanWithNotificationPrompt: (Boolean) -> Unit = { fullRescan ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        viewModel.triggerScan(fullRescan = fullRescan)
     }
 
     LaunchedEffect(Unit) {
@@ -134,6 +186,7 @@ fun FarzApp(viewModel: FarzViewModel) {
                     accessState = accessState,
                     isArabic = isArabic,
                     onRequestPermission = requestGalleryPermission,
+                    onStartScan = startScanWithNotificationPrompt,
                     onNavigate = { activeTab = it }
                 )
                 FarzTab.RECEIPTS -> ReceiptsScreen(
@@ -152,7 +205,8 @@ fun FarzApp(viewModel: FarzViewModel) {
                     viewModel = viewModel,
                     accessState = accessState,
                     isArabic = isArabic,
-                    onRequestPermission = requestGalleryPermission
+                    onRequestPermission = requestGalleryPermission,
+                    onStartScan = startScanWithNotificationPrompt
                 )
             }
         }
@@ -165,6 +219,7 @@ private fun DashboardScreen(
     accessState: GalleryAccessState,
     isArabic: Boolean,
     onRequestPermission: () -> Unit,
+    onStartScan: (Boolean) -> Unit,
     onNavigate: (FarzTab) -> Unit
 ) {
     val analytics by viewModel.analytics.collectAsStateWithLifecycle()
@@ -212,13 +267,22 @@ private fun DashboardScreen(
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            if (isArabic) "جاري فحص المعرض: ${scan.scanned} / ${scan.total} (مطابق: ${scan.matched})"
-                            else "Scanning gallery: ${scan.scanned} / ${scan.total} (matched: ${scan.matched})",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (isArabic) "جاري فحص المعرض: ${scan.scanned} / ${scan.total} (مطابق: ${scan.matched})"
+                                else "Scanning gallery: ${scan.scanned} / ${scan.total} (matched: ${scan.matched})",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { viewModel.cancelScan() }) {
+                                Text(stringResource(R.string.action_stop_scan), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                         if (scan.total > 0) {
                             LinearProgressIndicator(
                                 progress = { (scan.scanned.toFloat() / scan.total).coerceIn(0f, 1f) },
@@ -226,6 +290,34 @@ private fun DashboardScreen(
                             )
                         } else {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        Text(
+                            text = stringResource(R.string.scan_bg_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else if (scan.lastError == "no_templates") {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.scan_no_templates),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        TextButton(onClick = { onNavigate(FarzTab.TEMPLATES) }) {
+                            Text(stringResource(R.string.nav_templates))
                         }
                     }
                 }
@@ -294,7 +386,7 @@ private fun DashboardScreen(
                 Button(
                     onClick = {
                         if (accessState == GalleryAccessState.DENIED) onRequestPermission()
-                        else viewModel.triggerScan(fullRescan = false)
+                        else onStartScan(false)
                     },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(16.dp)
@@ -469,6 +561,7 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val selectedIds by viewModel.selection.selectedIds.collectAsStateWithLifecycle()
     val duplicates by viewModel.duplicateCandidates.collectAsStateWithLifecycle()
+    val deleteMessage by viewModel.deleteMessage.collectAsStateWithLifecycle()
     val pendingDuplicates = duplicates.filter { it.resolution == DuplicateResolution.PENDING }
 
     var activeDetailRow by remember { mutableStateOf<ReceiptArchiveRow?>(null) }
@@ -486,19 +579,35 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
     if (showArchiveConfirm) {
         AlertDialog(
             onDismissRequest = { showArchiveConfirm = false },
-            title = { Text(if (isArabic) "إزالة من الأرشيف" else "Remove from Archive") },
+            title = { Text(stringResource(R.string.delete_dialog_title)) },
             text = {
-                Text(
-                    if (isArabic) "سيتم إزالة ${selectedIds.size} إيصال من أرشيف التطبيق فقط دون حذف الصور الأصلية من المعرض."
-                    else "Remove ${selectedIds.size} receipt(s) from the app archive? Original gallery photos will not be deleted."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (isArabic) "اختر طريقة حذف ${selectedIds.size} إيصال:\n• الحذف النهائي يحذف الصور الأصلية من معرض الجهاز نهائياً (بموافقة النظام) ومن التطبيق.\n• الإزالة من التطبيق فقط تحفظ الصور الأصلية في المعرض."
+                        else "Choose how to remove ${selectedIds.size} receipt(s):\n• Permanent Delete removes the original photos from your device gallery (via system confirmation) and from FARZ.\n• Remove from App Only keeps original photos untouched in your gallery."
+                    )
+                    Button(
+                        onClick = {
+                            viewModel.requestPermanentDeleteSelected()
+                            showArchiveConfirm = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.action_delete_permanent))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.bulkArchiveSelected()
+                            showArchiveConfirm = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.action_remove_app_only))
+                    }
+                }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.bulkArchiveSelected()
-                    showArchiveConfirm = false
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-            },
+            confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showArchiveConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             }
@@ -506,6 +615,24 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        if (deleteMessage != null) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(deleteMessage!!, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.clearDeleteMessage() }) {
+                        Text(if (isArabic) "إغلاق" else "OK")
+                    }
+                }
+            }
+        }
         OutlinedTextField(
             value = filter.searchQuery,
             onValueChange = { q -> viewModel.updateFilter { it.copy(searchQuery = q) } },
@@ -810,6 +937,17 @@ private fun ReceiptDetailDialog(
                         Text("${c.fieldName}: ${c.oldValue ?: "—"} → ${c.newValue ?: "—"}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
+                HorizontalDivider()
+                OutlinedButton(
+                    onClick = {
+                        viewModel.requestPermanentDeleteRows(listOf(row))
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.action_delete_permanent))
+                }
             }
         },
         confirmButton = {
@@ -1037,7 +1175,8 @@ private fun SettingsScreen(
     viewModel: FarzViewModel,
     accessState: GalleryAccessState,
     isArabic: Boolean,
-    onRequestPermission: () -> Unit
+    onRequestPermission: () -> Unit,
+    onStartScan: (Boolean) -> Unit
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val bankProfiles by viewModel.bankProfiles.collectAsStateWithLifecycle()
@@ -1073,7 +1212,7 @@ private fun SettingsScreen(
             PermissionBanner(accessState, onRequestPermission)
         }
         item {
-            Button(onClick = { viewModel.triggerScan(fullRescan = true) }, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { onStartScan(true) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.action_full_rescan))
             }
         }
