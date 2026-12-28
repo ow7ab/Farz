@@ -12,7 +12,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.farz.smartorganizer.R
 import com.farz.smartorganizer.data.local.FarzDatabase
+import com.farz.smartorganizer.util.LocaleHelper
 import com.farz.smartorganizer.data.local.dao.GalleryDao
 import com.farz.smartorganizer.data.local.dao.ReceiptArchiveRow
 import com.farz.smartorganizer.data.local.dao.TemplateDao
@@ -62,8 +64,14 @@ class FarzViewModel @Inject constructor(
     private val _accessState = MutableStateFlow(MediaPermissionHelper.getAccessState(context))
     val accessState: StateFlow<GalleryAccessState> = _accessState.asStateFlow()
 
+    private fun localizedCtx(): Context =
+        LocaleHelper.localizedContext(context, LocaleHelper.getSavedLanguage(context))
+
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
+
+    private val _exportIsError = MutableStateFlow(false)
+    val exportIsError: StateFlow<Boolean> = _exportIsError.asStateFlow()
 
     private val _deleteMessage = MutableStateFlow<String?>(null)
     val deleteMessage: StateFlow<String?> = _deleteMessage.asStateFlow()
@@ -155,6 +163,7 @@ class FarzViewModel @Inject constructor(
 
     fun clearExportMessage() {
         _exportMessage.value = null
+        _exportIsError.value = false
     }
 
     fun clearDeleteMessage() {
@@ -214,6 +223,7 @@ class FarzViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val id = existingId ?: UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
+            val existingCreatedAt = existingId?.let { templateDao.getTemplateById(it)?.createdAt } ?: now
             templateDao.upsertTemplate(
                 ReceiptTemplateEntity(
                     id = id,
@@ -223,7 +233,7 @@ class FarzViewModel @Inject constructor(
                     description = description.trim(),
                     enabled = true,
                     sensitivityThreshold = threshold.coerceIn(0.50f, 0.95f),
-                    createdAt = now,
+                    createdAt = existingCreatedAt,
                     updatedAt = now
                 )
             )
@@ -541,7 +551,7 @@ class FarzViewModel @Inject constructor(
             }
             val uris = validPairs.map { it.second }.distinct()
             if (uris.isEmpty()) {
-                _deleteMessage.value = "No valid gallery URIs found to delete"
+                _deleteMessage.value = localizedCtx().getString(R.string.delete_no_valid_uris)
                 return@launch
             }
 
@@ -566,7 +576,7 @@ class FarzViewModel @Inject constructor(
                     galleryDao.deleteImagesByIds(imgIds)
                     selection.clear()
                     pendingDeleteRows = emptyList()
-                    _deleteMessage.value = "Deleted ${prep.deletedCount} image(s) permanently"
+                    _deleteMessage.value = localizedCtx().getString(R.string.delete_completed_count, prep.deletedCount)
                 }
                 is PermanentDeletePrepResult.Error -> {
                     pendingDeleteRows = emptyList()
@@ -580,7 +590,7 @@ class FarzViewModel @Inject constructor(
         _needsLegacyWritePermission.value = false
         if (!granted) {
             pendingDeleteRows = emptyList()
-            _deleteMessage.value = "Storage permission denied — photos were not deleted"
+            _deleteMessage.value = localizedCtx().getString(R.string.delete_permission_denied)
             return
         }
         val rows = pendingDeleteRows
@@ -596,7 +606,7 @@ class FarzViewModel @Inject constructor(
             pendingDeleteRows = emptyList()
             pendingLegacyRemaining.clear()
             pendingLegacyDeletedCount = 0
-            _deleteMessage.value = "Permanent deletion cancelled"
+            _deleteMessage.value = localizedCtx().getString(R.string.delete_cancelled)
             return
         }
 
@@ -642,7 +652,7 @@ class FarzViewModel @Inject constructor(
                 pendingLegacyDeletedCount = 0
                 pendingDeleteRows = emptyList()
                 selection.clear()
-                _deleteMessage.value = "Deleted $totalDeleted image(s) permanently"
+                _deleteMessage.value = localizedCtx().getString(R.string.delete_completed_count, totalDeleted)
             } else {
                 // Android 11+ MediaStore.createDeleteRequest already deleted the files upon RESULT_OK
                 val imageIds = rows.map { it.imageId }.distinct()
@@ -651,20 +661,26 @@ class FarzViewModel @Inject constructor(
                 }
                 selection.clear()
                 pendingDeleteRows = emptyList()
-                _deleteMessage.value = "Deleted ${imageIds.size} image(s) permanently"
+                _deleteMessage.value = localizedCtx().getString(R.string.delete_completed_count, imageIds.size)
             }
         }
     }
 
     fun exportReport(format: String, selectedOnly: Boolean = false) {
         viewModelScope.launch {
+            val lctx = localizedCtx()
+            val lang = LocaleHelper.getSavedLanguage(context)
             val currentFilter = _filter.value
             val (start, end) = FinancialAnalyticsEngine.resolveDateBounds(
                 currentFilter.preset,
                 currentFilter.startDate,
                 currentFilter.endDate
             )
-            val periodLabel = if (start != null || end != null) "${start ?: "..."} to ${end ?: "..."}" else "ALL"
+            val periodLabel = if (start != null || end != null) {
+                lctx.getString(R.string.reports_period_range, start ?: "...", end ?: "...")
+            } else {
+                lctx.getString(R.string.common_all)
+            }
             val targetRows = if (selectedOnly && selection.selectedIds.value.isNotEmpty()) {
                 val selected = selection.selectedIds.value
                 filteredRows.value.filter { selected.contains(it.transactionId) }
@@ -676,17 +692,19 @@ class FarzViewModel @Inject constructor(
             val fileResult = withContext(Dispatchers.IO) {
                 runCatching {
                     when (format.uppercase()) {
-                        "PDF" -> ReportExporter.exportPdf(context, periodLabel, targetRows, snap) to "application/pdf"
-                        "XLSX" -> ReportExporter.exportXlsx(context, periodLabel, targetRows, snap) to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        else -> ReportExporter.exportCsv(context, periodLabel, targetRows, snap) to "text/csv"
+                        "PDF" -> ReportExporter.exportPdf(context, periodLabel, targetRows, snap, lang) to "application/pdf"
+                        "XLSX" -> ReportExporter.exportXlsx(context, periodLabel, targetRows, snap, lang) to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        else -> ReportExporter.exportCsv(context, periodLabel, targetRows, snap, lang) to "text/csv"
                     }
                 }
             }
             fileResult.onSuccess { (file, mime) ->
                 shareExportedFile(file, mime)
-                _exportMessage.value = file.name
+                _exportIsError.value = false
+                _exportMessage.value = lctx.getString(R.string.reports_export_success, file.name)
             }.onFailure { err ->
-                _exportMessage.value = "Export failed: ${err.message}"
+                _exportIsError.value = true
+                _exportMessage.value = lctx.getString(R.string.reports_export_failed, err.message ?: "")
             }
         }
     }
@@ -709,10 +727,12 @@ class FarzViewModel @Inject constructor(
 
     fun setLanguage(lang: String) = viewModelScope.launch { preferencesRepository.setLanguage(lang) }
     fun setDarkMode(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setDarkMode(enabled) }
+    fun setDefaultCurrency(currency: String) = viewModelScope.launch { preferencesRepository.setDefaultCurrency(currency) }
     fun setThresholds(autoMatch: Float, floor: Float) = viewModelScope.launch { preferencesRepository.setThresholds(autoMatch, floor) }
 
     fun clearAllLocalData() {
         viewModelScope.launch(Dispatchers.IO) {
+            cancelScan()
             database.clearAllTables()
             preferencesRepository.setLastScanTimestamp(0L)
             selection.clear()

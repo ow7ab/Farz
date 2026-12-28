@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.farz.smartorganizer.BuildConfig
 import com.farz.smartorganizer.R
 import com.farz.smartorganizer.data.local.dao.ReceiptArchiveRow
 import com.farz.smartorganizer.data.local.entity.*
@@ -87,12 +88,8 @@ fun TemplatesScreen(
     if (pendingDelete != null) {
         val tpl = pendingDelete!!
         FarzConfirmDialog(
-            title = if (isArabic) "حذف القالب المرجعي" else "Delete Template",
-            description = if (isArabic) {
-                "هل تريد حذف قالب \"${tpl.name}\"؟ ستبقى الصور المفهرسة سابقاً في جهازك ولن تتأثر."
-            } else {
-                "Delete template \"${tpl.name}\"? Previously scanned gallery photos will not be deleted."
-            },
+            title = stringResource(R.string.templates_delete_title),
+            description = stringResource(R.string.templates_delete_desc, tpl.name),
             confirmLabel = stringResource(R.string.action_delete),
             cancelLabel = stringResource(R.string.action_cancel),
             destructive = true,
@@ -117,11 +114,7 @@ fun TemplatesScreen(
                         color = c.textPrimary
                     )
                     Text(
-                        text = if (isArabic) {
-                            "أدر قوالب الإيصالات المرجعية وعيناتها واضبط حساسية المطابقة لكل قالب."
-                        } else {
-                            "Manage reference receipt templates, sample images, and match thresholds."
-                        },
+                        text = stringResource(R.string.templates_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.textMuted
                     )
@@ -137,12 +130,8 @@ fun TemplatesScreen(
         if (templates.isEmpty()) {
             item {
                 FarzEmptyState(
-                    title = if (isArabic) "لا توجد قوالب إيصالات بعد" else "No receipt templates yet",
-                    description = if (isArabic) {
-                        "أضف صورة إيصال كقالب مرجعي ليتمكن التطبيق من التعرف على الإيصالات المشابهة في معرضك محلياً."
-                    } else {
-                        "Add a sample receipt image so FARZ can recognize matching receipts across your gallery offline."
-                    },
+                    title = stringResource(R.string.templates_empty_title),
+                    description = stringResource(R.string.templates_empty_desc),
                     icon = Icons.Rounded.Style,
                     actionLabel = stringResource(R.string.action_add_template),
                     onAction = onAddTemplate
@@ -207,11 +196,7 @@ fun TemplatesScreen(
                                 )
                             }
                             Text(
-                                text = if (isArabic) {
-                                    "$matchCount إيصال مطابق · ${tplSamples.size} عينة"
-                                } else {
-                                    "$matchCount matched · ${tplSamples.size} samples"
-                                },
+                                text = stringResource(R.string.templates_match_stats, matchCount, tplSamples.size),
                                 style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                                 color = c.textSubtle,
                                 modifier = Modifier.padding(top = 4.dp)
@@ -271,7 +256,7 @@ fun TemplatesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isArabic) "حساسية المطابقة" else "Confidence threshold",
+                            text = stringResource(R.string.templates_threshold_label),
                             style = MaterialTheme.typography.labelMedium,
                             color = c.textMuted
                         )
@@ -365,7 +350,7 @@ fun TemplatesScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = if (isArabic) "إضافة" else "Add",
+                                        text = stringResource(R.string.common_add),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = c.textMuted
                                     )
@@ -440,11 +425,7 @@ fun AddTemplateScreen(
                     color = c.textPrimary
                 )
                 Text(
-                    text = if (isArabic) {
-                        "اختر صورة أو عدة صور لإيصال مرجعي لتحليل بنيته البصرية واستخدامها في التعرف المحلي."
-                    } else {
-                        "Select one or more reference receipt photos to extract local visual and OCR features."
-                    },
+                    text = stringResource(R.string.add_template_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.textMuted
                 )
@@ -457,8 +438,8 @@ fun AddTemplateScreen(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text(if (isArabic) "اسم القالب *" else "Template Name *") },
-                        placeholder = { Text(if (isArabic) "مثال: حوالات الراجحي الصادرة" else "e.g., Al Rajhi Outgoing") },
+                        label = { Text(stringResource(R.string.add_template_name_label)) },
+                        placeholder = { Text(stringResource(R.string.add_template_name_hint)) },
                         singleLine = true,
                         shape = RoundedCornerShape(FarzTokens.ControlRadius),
                         colors = farzTextFieldColors(),
@@ -468,8 +449,8 @@ fun AddTemplateScreen(
                     OutlinedTextField(
                         value = bankName,
                         onValueChange = { bankName = it },
-                        label = { Text(if (isArabic) "اسم البنك *" else "Bank Name *") },
-                        placeholder = { Text(if (isArabic) "مثال: مصرف الراجحي" else "e.g., Al Rajhi Bank") },
+                        label = { Text(stringResource(R.string.add_template_bank_label)) },
+                        placeholder = { Text(stringResource(R.string.add_template_bank_hint)) },
                         singleLine = true,
                         shape = RoundedCornerShape(FarzTokens.ControlRadius),
                         colors = farzTextFieldColors(),
@@ -478,7 +459,7 @@ fun AddTemplateScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = if (isArabic) "اتجاه العملية" else "Transaction Direction",
+                            text = stringResource(R.string.add_template_direction_label),
                             style = MaterialTheme.typography.labelLarge,
                             color = c.textSecondary
                         )
@@ -498,7 +479,7 @@ fun AddTemplateScreen(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text(if (isArabic) "وصف (اختياري)" else "Description (optional)") },
+                        label = { Text(stringResource(R.string.add_template_desc_label)) },
                         singleLine = true,
                         shape = RoundedCornerShape(FarzTokens.ControlRadius),
                         colors = farzTextFieldColors(),
@@ -512,7 +493,7 @@ fun AddTemplateScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isArabic) "حساسية المطابقة" else "Confidence Threshold",
+                                text = stringResource(R.string.templates_threshold_label),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = c.textSecondary
                             )
@@ -537,15 +518,15 @@ fun AddTemplateScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = if (isArabic) "الصور المرجعية" else "Reference Samples",
+                            text = stringResource(R.string.add_template_samples_label),
                             style = MaterialTheme.typography.labelLarge,
                             color = c.textSecondary
                         )
                         FarzSecondaryButton(
                             text = if (selectedUris.isEmpty()) {
-                                if (isArabic) "اختيار صور من المعرض" else "Pick Samples from Gallery"
+                                stringResource(R.string.add_template_pick_samples)
                             } else {
-                                if (isArabic) "إضافة المزيد (${selectedUris.size})" else "Add More (${selectedUris.size} selected)"
+                                stringResource(R.string.add_template_add_more_samples, selectedUris.size)
                             },
                             icon = Icons.Rounded.Image,
                             onClick = {
@@ -594,7 +575,7 @@ fun AddTemplateScreen(
                             ) {
                                 Checkbox(checked = replaceSamples, onCheckedChange = { replaceSamples = it })
                                 Text(
-                                    text = if (isArabic) "استبدال العينات السابقة" else "Replace previous samples",
+                                    text = stringResource(R.string.add_template_replace_samples),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = c.textSecondary
                                 )
@@ -650,6 +631,7 @@ fun ReportsScreen(
     val filteredRows by viewModel.filteredRows.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val exportMessage by viewModel.exportMessage.collectAsStateWithLifecycle()
+    val exportIsError by viewModel.exportIsError.collectAsStateWithLifecycle()
     val history by viewModel.scanHistory.collectAsStateWithLifecycle()
 
     var breakdownMode by remember { mutableIntStateOf(7) } // 10=daily, 7=monthly, 4=yearly
@@ -669,11 +651,7 @@ fun ReportsScreen(
                     color = c.textPrimary
                 )
                 Text(
-                    text = if (isArabic) {
-                        "ملخص الوارد والصادر حسب العملة مع التصدير الآمن بتنسيق PDF وCSV وExcel."
-                    } else {
-                        "Multi-currency cashflow summaries with offline PDF, CSV, and Excel exports."
-                    },
+                    text = stringResource(R.string.reports_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.textMuted
                 )
@@ -712,7 +690,7 @@ fun ReportsScreen(
             item {
                 FarzInlineFeedbackBanner(
                     message = exportMessage!!,
-                    tone = if (exportMessage!!.startsWith("Export failed")) FarzBadgeTone.RED else FarzBadgeTone.EMERALD,
+                    tone = if (exportIsError) FarzBadgeTone.RED else FarzBadgeTone.EMERALD,
                     onDismiss = { viewModel.clearExportMessage() }
                 )
             }
@@ -721,12 +699,8 @@ fun ReportsScreen(
         if (analytics.currencySummaries.isEmpty()) {
             item {
                 FarzEmptyState(
-                    title = if (isArabic) "لا توجد بيانات مالية في هذه الفترة" else "No financial data in this period",
-                    description = if (isArabic) {
-                        "غيّر النطاق الزمني أو قم بفحص المعرض لإظهار الملخصات والتقارير."
-                    } else {
-                        "Adjust the date filter or scan your gallery to generate summaries."
-                    },
+                    title = stringResource(R.string.reports_empty_title),
+                    description = stringResource(R.string.reports_empty_desc),
                     icon = Icons.Rounded.Assessment
                 )
             }
@@ -738,14 +712,14 @@ fun ReportsScreen(
 
         item {
             FarzSectionHeader(
-                title = if (isArabic) "التفصيل الزمني" else "Period Breakdown"
+                title = stringResource(R.string.reports_breakdown_title)
             )
             Spacer(modifier = Modifier.height(8.dp))
             FarzSegmentedToggle(
                 options = listOf(
-                    10 to if (isArabic) "يومي" else "Daily",
-                    7 to if (isArabic) "شهري" else "Monthly",
-                    4 to if (isArabic) "سنوي" else "Yearly"
+                    10 to stringResource(R.string.reports_daily),
+                    7 to stringResource(R.string.reports_monthly),
+                    4 to stringResource(R.string.reports_yearly)
                 ),
                 selected = breakdownMode,
                 onSelect = { breakdownMode = it }
@@ -770,7 +744,7 @@ fun ReportsScreen(
                                     color = c.textPrimary
                                 )
                                 Text(
-                                    text = "${b.count} ${if (isArabic) "عملية" else "tx"}",
+                                    text = "${b.count} ${stringResource(R.string.common_tx_unit)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.textMuted
                                 )
@@ -806,7 +780,7 @@ fun ReportsScreen(
             item {
                 FarzSectionHeader(
                     title = stringResource(R.string.nav_scan_history),
-                    actionLabel = if (isArabic) "عرض الكل" else "View all",
+                    actionLabel = stringResource(R.string.common_view_all),
                     onAction = onOpenScanHistory
                 )
             }
@@ -882,11 +856,7 @@ fun GlobalSearchScreen(
                     color = c.textPrimary
                 )
                 Text(
-                    text = if (isArabic) {
-                        "ابحث في الإيصالات والقوالب والبنوك والمراجع والنص المستخرج معاً."
-                    } else {
-                        "Search across receipts, templates, banks, references, and OCR text."
-                    },
+                    text = stringResource(R.string.search_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.textMuted
                 )
@@ -900,10 +870,7 @@ fun GlobalSearchScreen(
                         value = query,
                         onValueChange = { query = it },
                         placeholder = {
-                            Text(
-                                if (isArabic) "ابحث بالبنك، المرجع، المرسل، المستفيد أو نص OCR..."
-                                else "Search bank, reference, sender, recipient, or OCR text..."
-                            )
+                            Text(stringResource(R.string.search_placeholder))
                         },
                         leadingIcon = {
                             Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSubtle)
@@ -1010,7 +977,7 @@ fun GlobalSearchScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = row.bankName ?: if (isArabic) "بنك غير معروف" else "Unknown Bank",
+                                        text = row.bankName ?: stringResource(R.string.common_unknown_bank),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = c.textPrimary,
                                         maxLines = 1,
@@ -1120,11 +1087,7 @@ fun ScanHistoryScreen(
                         color = c.textPrimary
                     )
                     Text(
-                        text = if (isArabic) {
-                            "سجل جلسات الفحص التراكمي واكتشاف المكررات وحالة المطابقة."
-                        } else {
-                            "History of incremental gallery scans, skipped files, and matches."
-                        },
+                        text = stringResource(R.string.history_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.textMuted
                     )
@@ -1141,7 +1104,7 @@ fun ScanHistoryScreen(
             item {
                 FarzEmptyState(
                     title = stringResource(R.string.common_no_data),
-                    description = if (isArabic) "ستظهر جلسات الفحص هنا بعد تشغيل أول فحص للمعرض." else "Scan sessions will appear here after your first gallery scan.",
+                    description = stringResource(R.string.history_empty_desc),
                     icon = Icons.Rounded.History
                 )
             }
@@ -1155,6 +1118,18 @@ fun ScanHistoryScreen(
                             "CANCELLED" -> FarzBadgeTone.AMBER
                             else -> FarzBadgeTone.RED
                         }
+                        val statusLabel = stringResource(
+                            when (entry.status) {
+                                "COMPLETED" -> R.string.history_status_completed
+                                "RUNNING" -> R.string.history_status_running
+                                "CANCELLED" -> R.string.history_status_cancelled
+                                else -> R.string.history_status_failed
+                            }
+                        )
+                        val triggerLabel = stringResource(
+                            if (entry.triggerSource == "RESCAN") R.string.history_trigger_rescan
+                            else R.string.history_trigger_manual
+                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1171,15 +1146,27 @@ fun ScanHistoryScreen(
                                     style = MaterialTheme.typography.labelLarge.merge(FarzMonoStyle),
                                     color = c.textPrimary
                                 )
-                                FarzStatusBadge(text = entry.status, tone = tone)
+                                FarzStatusBadge(text = statusLabel, tone = tone)
                             }
                             Text(
-                                text = "${entry.triggerSource} · ${if (isArabic) "مفحوص" else "scanned"}=${entry.scannedCount} · ${if (isArabic) "جديد" else "new"}=${entry.newlyIndexedCount} · ${if (isArabic) "متخطى" else "skipped"}=${entry.skippedUnchangedCount}",
+                                text = stringResource(
+                                    R.string.history_stats_row1,
+                                    triggerLabel,
+                                    entry.scannedCount,
+                                    entry.newlyIndexedCount,
+                                    entry.skippedUnchangedCount
+                                ),
                                 style = MaterialTheme.typography.bodySmall.merge(FarzMonoStyle),
                                 color = c.textSecondary
                             )
                             Text(
-                                text = "${if (isArabic) "مطابق" else "matched"}=${entry.matchedReceiptsCount} · ${if (isArabic) "مراجعة" else "review"}=${entry.requiresReviewCount} · ${if (isArabic) "مكرر" else "dup"}=${entry.duplicateCandidatesCount} · ${if (isArabic) "مفقود" else "missing"}=${entry.removedMissingCount}",
+                                text = stringResource(
+                                    R.string.history_stats_row2,
+                                    entry.matchedReceiptsCount,
+                                    entry.requiresReviewCount,
+                                    entry.duplicateCandidatesCount,
+                                    entry.removedMissingCount
+                                ),
                                 style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                                 color = c.textMuted
                             )
@@ -1228,11 +1215,7 @@ fun PermissionsScreen(
                     color = c.textPrimary
                 )
                 Text(
-                    text = if (isArabic) {
-                        "نموذج صلاحيات بالحد الأدنى وخصوصية محلية بالكامل دون اتصال بالإنترنت."
-                    } else {
-                        "Least-privilege offline privacy model. Zero cloud uploads or external permissions."
-                    },
+                    text = stringResource(R.string.perm_screen_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.textMuted
                 )
@@ -1243,7 +1226,7 @@ fun PermissionsScreen(
             FarzCard(padding = 0.dp) {
                 PermissionRowItem(
                     icon = Icons.Rounded.Folder,
-                    title = if (isArabic) "الوصول إلى مكتبة الصور" else "Photo Library Access",
+                    title = stringResource(R.string.perm_library_title),
                     badgeText = when (accessState) {
                         GalleryAccessState.FULL_ACCESS -> stringResource(R.string.perm_full)
                         GalleryAccessState.PARTIAL_ACCESS -> stringResource(R.string.perm_partial)
@@ -1254,49 +1237,33 @@ fun PermissionsScreen(
                         GalleryAccessState.PARTIAL_ACCESS -> FarzBadgeTone.AMBER
                         GalleryAccessState.DENIED -> FarzBadgeTone.RED
                     },
-                    description = if (isArabic) {
-                        "يستخدم التطبيق واجهة MediaStore الرسمية لفهرسة صور المعرض المتاحة محلياً دون رفع أي ملف."
-                    } else {
-                        "Uses official Android MediaStore APIs to scan accessible gallery photos strictly on-device."
-                    },
+                    description = stringResource(R.string.perm_library_desc),
                     actionLabel = if (accessState != GalleryAccessState.FULL_ACCESS) stringResource(R.string.action_grant_full_access) else null,
                     onAction = onRequestPermission
                 )
                 HorizontalDivider(thickness = 1.dp, color = c.divider)
                 PermissionRowItem(
                     icon = Icons.Rounded.Notifications,
-                    title = if (isArabic) "إشعار تقدم الفحص بالخلفية" else "Background Scan Notification",
-                    badgeText = if (notifGranted) (if (isArabic) "مسموح" else "Granted") else (if (isArabic) "غير مسموح" else "Not granted"),
+                    title = stringResource(R.string.perm_notif_title),
+                    badgeText = stringResource(if (notifGranted) R.string.perm_granted else R.string.perm_not_granted),
                     badgeTone = if (notifGranted) FarzBadgeTone.EMERALD else FarzBadgeTone.AMBER,
-                    description = if (isArabic) {
-                        "يعرض تقدم فحص المعرض وزر الإيقاف عند الخروج من التطبيق أثناء عمل الخدمة بالخلفية."
-                    } else {
-                        "Shows live progress and a stop action while the foreground scan worker runs."
-                    }
+                    description = stringResource(R.string.perm_notif_desc)
                 )
                 HorizontalDivider(thickness = 1.dp, color = c.divider)
                 PermissionRowItem(
                     icon = Icons.Rounded.Delete,
-                    title = if (isArabic) "صلاحية حذف الوسائط الآمنة" else "Safe Media Deletion",
-                    badgeText = if (isArabic) "بموافقة النظام" else "System Consent",
+                    title = stringResource(R.string.perm_delete_title),
+                    badgeText = stringResource(R.string.perm_delete_badge),
                     badgeTone = FarzBadgeTone.BLUE,
-                    description = if (isArabic) {
-                        "الحذف النهائي يطلب موافقة أندرويد الرسمية دائماً (createDeleteRequest)، مع خيار الإزالة من التطبيق فقط."
-                    } else {
-                        "Permanent deletion always uses official Android system confirmation, with an app-only archive alternative."
-                    }
+                    description = stringResource(R.string.perm_delete_desc)
                 )
                 HorizontalDivider(thickness = 1.dp, color = c.divider)
                 PermissionRowItem(
                     icon = Icons.Rounded.Shield,
-                    title = if (isArabic) "العمل دون إنترنت (Offline OCR)" else "Strict Offline Processing",
-                    badgeText = if (isArabic) "بلا إذن إنترنت" else "No Internet Permission",
+                    title = stringResource(R.string.perm_offline_title),
+                    badgeText = stringResource(R.string.perm_offline_badge),
                     badgeTone = FarzBadgeTone.EMERALD,
-                    description = if (isArabic) {
-                        "لا يحتوي التطبيق على إذن INTERNET. محرك ML Kit المدمج يدعم النصوص اللاتينية محلياً، وقد تتطلب الإيصالات العربية مراجعة يدوية."
-                    } else {
-                        "The app manifest declares zero INTERNET permission. Bundled ML Kit handles Latin OCR offline; Arabic-only receipts may need review."
-                    }
+                    description = stringResource(R.string.perm_offline_desc)
                 )
             }
         }
@@ -1387,16 +1354,8 @@ fun SettingsScreen(
     if (showClearConfirm) {
         FarzConfirmDialog(
             title = stringResource(R.string.action_clear_all),
-            description = if (isArabic) {
-                "سيتم حذف جميع القوالب والإيصالات وسجل التعديلات المخزنة محلياً في التطبيق فقط."
-            } else {
-                "All locally saved templates, receipts, transactions, and audit logs will be permanently deleted."
-            },
-            note = if (isArabic) {
-                "لن يتم حذف صورك الأصلية من معرض الجهاز."
-            } else {
-                "Your original photos in the device gallery will not be touched."
-            },
+            description = stringResource(R.string.settings_clear_desc),
+            note = stringResource(R.string.settings_clear_note),
             confirmLabel = stringResource(R.string.action_delete),
             cancelLabel = stringResource(R.string.action_cancel),
             destructive = true,
@@ -1420,11 +1379,7 @@ fun SettingsScreen(
                     color = c.textPrimary
                 )
                 Text(
-                    text = if (isArabic) {
-                        "تخصيص اللغة والمظهر وحساسية المطابقة وملفات البنوك وإدارة البيانات المحلية."
-                    } else {
-                        "Configure language, appearance, matching thresholds, bank profiles, and local storage."
-                    },
+                    text = stringResource(R.string.settings_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.textMuted
                 )
@@ -1437,7 +1392,7 @@ fun SettingsScreen(
             }
         }
 
-        // Section 1: Language & Appearance (matching Web segmented toggles)
+        // Section 1: Language, Appearance & Default Currency
         item {
             FarzCard(padding = 18.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1452,7 +1407,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isArabic) "اللغة" else "Language",
+                            text = stringResource(R.string.settings_language),
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.textSecondary
                         )
@@ -1469,7 +1424,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isArabic) "المظهر" else "Theme",
+                            text = stringResource(R.string.settings_theme),
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.textSecondary
                         )
@@ -1481,6 +1436,24 @@ fun SettingsScreen(
                             selected = settings.darkMode,
                             onSelect = { viewModel.setDarkMode(it) }
                         )
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = c.divider)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_default_currency),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.textSecondary
+                        )
+                        val currencies = remember { listOf("SDG", "SAR", "AED", "EGP", "KWD", "QAR", "USD", "EUR") }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(currencies, key = { it }) { curr ->
+                                FarzFilterChipButton(
+                                    label = curr,
+                                    selected = settings.defaultCurrency == curr,
+                                    onClick = { viewModel.setDefaultCurrency(curr) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1501,7 +1474,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = if (isArabic) "حد القبول التلقائي" else "Auto-Match Threshold",
+                                text = stringResource(R.string.settings_auto_match),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = c.textSecondary
                             )
@@ -1534,7 +1507,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = if (isArabic) "الحد الأدنى للمراجعة اليدوية" else "Review Queue Floor",
+                                text = stringResource(R.string.settings_review_floor),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = c.textSecondary
                             )
@@ -1566,11 +1539,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = if (isArabic) {
-                                "تبقى جميع الصور والنصوص داخل جهازك فقط. محرك ML Kit المدمج يدعم النص اللاتيني محلياً؛ قد تتطلب الإيصالات العربية بالكامل مراجعة يدوية."
-                            } else {
-                                "All images and OCR text stay strictly on-device. Bundled ML Kit supports Latin script offline; Arabic-only receipts may require manual review."
-                            },
+                            text = stringResource(R.string.settings_ocr_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textMuted,
                             modifier = Modifier.padding(12.dp)
@@ -1632,11 +1601,7 @@ fun SettingsScreen(
                         color = c.textPrimary
                     )
                     Text(
-                        text = if (isArabic) {
-                            "${templates.size} قالب · $indexedCount صورة مفهرسة · ${archiveRows.size} إيصال محفوظ محلياً"
-                        } else {
-                            "${templates.size} templates · $indexedCount indexed photos · ${archiveRows.size} saved receipts"
-                        },
+                        text = stringResource(R.string.settings_local_stats, templates.size, indexedCount, archiveRows.size),
                         style = MaterialTheme.typography.bodySmall.merge(FarzMonoStyle),
                         color = c.textMuted
                     )
@@ -1655,6 +1620,64 @@ fun SettingsScreen(
                             icon = Icons.Rounded.Delete,
                             onClick = { showClearConfirm = true },
                             modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Section 5: About & Safe Update Info
+        item {
+            FarzCard(padding = 18.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_about),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_version_label),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelMedium.merge(FarzMonoStyle),
+                            color = c.textPrimary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_package_label),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted
+                        )
+                        Text(
+                            text = BuildConfig.APPLICATION_ID,
+                            style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                            color = c.textPrimary
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(FarzTokens.TileRadius),
+                        color = c.accentSoftBg,
+                        border = BorderStroke(1.dp, c.accentSoftBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_update_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary,
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }

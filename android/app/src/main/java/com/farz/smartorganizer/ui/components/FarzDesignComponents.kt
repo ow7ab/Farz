@@ -575,7 +575,7 @@ fun FarzTopBar(
                     ) {
                         Icon(
                             imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = if (isDark) "Light Mode" else "Dark Mode",
+                            contentDescription = stringResource(if (isDark) R.string.common_light_mode else R.string.common_dark_mode),
                             tint = c.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -618,7 +618,7 @@ fun FarzScanProgressBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isArabic) "جارٍ فحص المعرض · مطابق: $matched" else "Scanning gallery · matched: $matched",
+                    text = stringResource(R.string.scan_banner_progress, matched),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = c.accent,

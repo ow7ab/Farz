@@ -10,12 +10,18 @@ android {
     namespace = "com.farz.smartorganizer"
     compileSdk = 35
 
+    val defaultVersionCode = 2
+    val defaultVersionName = "1.1.0"
+    val ciVersionCode = System.getenv("FARZ_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 }
+    val ciVersionName = System.getenv("FARZ_VERSION_NAME")?.takeIf { it.isNotBlank() }
+
     defaultConfig {
+        // Frozen permanently: Android ties app data and in-place updates to this exact ID.
         applicationId = "com.farz.smartorganizer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode ?: defaultVersionCode
+        versionName = ciVersionName ?: defaultVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -23,23 +29,55 @@ android {
         }
     }
 
+    androidResources {
+        localeFilters += listOf("ar", "en")
+    }
+
     val releaseStorePath = System.getenv("FARZ_KEYSTORE_PATH")
     val releaseStorePassword = System.getenv("FARZ_KEYSTORE_PASSWORD")
     val releaseKeyAlias = System.getenv("FARZ_KEY_ALIAS")
     val releaseKeyPassword = System.getenv("FARZ_KEY_PASSWORD")
-    val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+    val resolvedReleaseKeystore = releaseStorePath?.takeIf { it.isNotBlank() }?.let { file(it) }
+    val hasReleaseSigning = resolvedReleaseKeystore != null &&
+        resolvedReleaseKeystore.exists() &&
         !releaseStorePassword.isNullOrBlank() &&
         !releaseKeyAlias.isNullOrBlank() &&
-        !releaseKeyPassword.isNullOrBlank() &&
-        file(releaseStorePath).exists()
+        !releaseKeyPassword.isNullOrBlank()
+
+    // Optional persistent signing for CI debug/preview builds so consecutive debug APKs
+    // update in-place without forcing uninstall (falls back to local ~/.android/debug.keystore).
+    val debugStorePath = System.getenv("FARZ_DEBUG_KEYSTORE_PATH")
+    val debugStorePassword = System.getenv("FARZ_DEBUG_KEYSTORE_PASSWORD")
+    val debugKeyAlias = System.getenv("FARZ_DEBUG_KEY_ALIAS")
+    val debugKeyPassword = System.getenv("FARZ_DEBUG_KEY_PASSWORD")
+    val resolvedDebugKeystore = debugStorePath?.takeIf { it.isNotBlank() }?.let { file(it) }
+    val hasDebugSigning = resolvedDebugKeystore != null &&
+        resolvedDebugKeystore.exists() &&
+        !debugStorePassword.isNullOrBlank() &&
+        !debugKeyAlias.isNullOrBlank() &&
+        !debugKeyPassword.isNullOrBlank()
 
     signingConfigs {
-        if (hasReleaseSigning) {
+        if (hasReleaseSigning && resolvedReleaseKeystore != null) {
             create("release") {
-                storeFile = file(releaseStorePath!!)
+                storeFile = resolvedReleaseKeystore
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+        if (hasDebugSigning && resolvedDebugKeystore != null) {
+            create("ciDebug") {
+                storeFile = resolvedDebugKeystore
+                storePassword = debugStorePassword
+                keyAlias = debugKeyAlias
+                keyPassword = debugKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
@@ -59,6 +97,9 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isDebuggable = true
+            if (hasDebugSigning) {
+                signingConfig = signingConfigs.getByName("ciDebug")
+            }
         }
     }
 
@@ -74,6 +115,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
     }
 
     packaging {

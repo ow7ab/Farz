@@ -4,13 +4,23 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Release version name (e.g. 1.1.0). Leave empty to use build.gradle.kts default."
+        required: false
+        type: string
+      version_code:
+        description: "Optional positive integer versionCode override. Leave empty to auto-increment."
+        required: false
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   publish-release:
-    name: Build & Publish GitHub Release APK
+    name: Test, Sign & Publish Official Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -18,13 +28,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check project metadata and signing secrets
+      - name: Check project metadata, version & signing secrets
         id: meta
         env:
           HAS_KS: ${{ secrets.FARZ_KEYSTORE_BASE64 != '' }}
           HAS_KS_PWD: ${{ secrets.FARZ_KEYSTORE_PASSWORD != '' }}
           HAS_ALIAS: ${{ secrets.FARZ_KEY_ALIAS != '' }}
           HAS_KEY_PWD: ${{ secrets.FARZ_KEY_PASSWORD != '' }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
@@ -49,8 +63,28 @@ jobs:
           APP_MODULE_NAME="${APP_MODULE_NAME#./}"
           APP_MODULE_NAME="${APP_MODULE_NAME#/}"
           APP_ID=$(grep -oE 'applicationId\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/')
-          VERSION_CODE=$(grep -oE 'versionCode\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+')
-          VERSION_NAME=$(grep -oE 'versionName\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/')
+          BASE_VERSION_CODE=$(grep -oE '(defaultVersionCode|versionCode)\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "2")
+          BASE_VERSION_NAME=$(grep -oE '(defaultVersionName|versionName)\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "1.1.0")
+
+          # Resolve versionName: explicit input -> git tag (strip leading 'v') -> build.gradle.kts default
+          VERSION_NAME="$BASE_VERSION_NAME"
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            VERSION_NAME="${INPUT_VERSION_NAME#v}"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$REF_NAME" ]; then
+            VERSION_NAME="${REF_NAME#v}"
+          fi
+
+          # Resolve versionCode: explicit positive int input -> monotonic base + run_number
+          VERSION_CODE=$((BASE_VERSION_CODE + ${GITHUB_RUN_NUMBER:-0}))
+          if [[ "$INPUT_VERSION_CODE" =~ ^[0-9]+$ ]] && [ "$INPUT_VERSION_CODE" -gt 0 ]; then
+            VERSION_CODE="$INPUT_VERSION_CODE"
+          fi
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            RELEASE_TAG="$REF_NAME"
+          else
+            RELEASE_TAG="v${VERSION_NAME}"
+          fi
 
           CAN_SIGN="false"
           if [ "$HAS_KS" = "true" ] && [ "$HAS_KS_PWD" = "true" ] && [ "$HAS_ALIAS" = "true" ] && [ "$HAS_KEY_PWD" = "true" ]; then
@@ -68,8 +102,10 @@ jobs:
           echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "can_sign=$CAN_SIGN" >> "$GITHUB_OUTPUT"
           echo "has_wrapper_jar=$HAS_WRAPPER_JAR" >> "$GITHUB_OUTPUT"
+          echo "Release metadata: tag=$RELEASE_TAG appId=$APP_ID v${VERSION_NAME} (code ${VERSION_CODE}) can_sign=$CAN_SIGN"
 
       - name: Set up JDK 17 (Temurin)
         uses: actions/setup-java@v4
@@ -105,19 +141,56 @@ jobs:
         with:
           gradle-version: ${{ steps.meta.outputs.has_wrapper_jar == 'true' && 'wrapper' || '8.9' }}
 
-      - name: Build Signed Release APK (when secrets configured)
+      - name: Run unit tests before releasing
+        working-directory: ${{ steps.meta.outputs.project_dir }}
+        env:
+          FARZ_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          FARZ_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_CMD="gradle"
+          if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
+            chmod +x ./gradlew
+            GRADLE_CMD="./gradlew"
+          fi
+          LOG_FILE="$RUNNER_TEMP/gradle-test.log"
+          if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:testDebugUnitTest" --stacktrace 2>&1 | tee "$LOG_FILE"; then
+            COMPILER_ERRORS=$(grep -E "^e: |^> Task .* FAILED|^.*:[0-9]+: error:|Unresolved reference|Cannot infer|Type mismatch|Argument type mismatch|Compilation error" "$LOG_FILE" | head -n 60 || true)
+            FAILURE_BLOCK=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            TEST_FAILURES=$(APP_MOD="${{ steps.meta.outputs.app_module_name }}" python3 -c "import glob, os, xml.etree.ElementTree as ET; pat = os.environ['APP_MOD'] + '/build/test-results/testDebugUnitTest/TEST-*.xml'; [print(tc.attrib.get('classname','') + '.' + tc.attrib.get('name','') + ': ' + (f.attrib.get('message','') or '').strip().replace('\n',' ')) for p in sorted(glob.glob(pat)) for tc in ET.parse(p).getroot().findall('testcase') for f in tc.findall('failure')]" 2>/dev/null || true)
+            echo "========== REAL GRADLE ERROR =========="
+            [ -n "$TEST_FAILURES" ] && echo "--- Failing Unit Tests ---" && echo "$TEST_FAILURES"
+            [ -n "$COMPILER_ERRORS" ] && echo "--- Compiler / Task Errors ---" && echo "$COMPILER_ERRORS"
+            [ -n "$FAILURE_BLOCK" ] && echo "--- Gradle Failure Block ---" && echo "$FAILURE_BLOCK"
+            echo "======================================="
+            {
+              echo "### Release Unit Test Failure Details"
+              echo '```text'
+              [ -n "$TEST_FAILURES" ] && echo "$TEST_FAILURES"
+              [ -n "$COMPILER_ERRORS" ] && echo "$COMPILER_ERRORS"
+              [ -n "$FAILURE_BLOCK" ] && echo "$FAILURE_BLOCK"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Build Signed Official Release APK (when secrets configured)
         if: steps.meta.outputs.can_sign == 'true'
         env:
           FARZ_KEYSTORE_BASE64: ${{ secrets.FARZ_KEYSTORE_BASE64 }}
           FARZ_KEYSTORE_PASSWORD: ${{ secrets.FARZ_KEYSTORE_PASSWORD }}
           FARZ_KEY_ALIAS: ${{ secrets.FARZ_KEY_ALIAS }}
           FARZ_KEY_PASSWORD: ${{ secrets.FARZ_KEY_PASSWORD }}
+          FARZ_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          FARZ_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         working-directory: ${{ steps.meta.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
           KS_PATH="$RUNNER_TEMP/farz-release.jks"
           echo "$FARZ_KEYSTORE_BASE64" | base64 --decode > "$KS_PATH"
+          chmod 600 "$KS_PATH"
           export FARZ_KEYSTORE_PATH="$KS_PATH"
 
           GRADLE_CMD="gradle"
@@ -151,9 +224,13 @@ jobs:
       - name: Build Debug Testing APK (fallback when signing secrets absent)
         if: steps.meta.outputs.can_sign != 'true'
         working-directory: ${{ steps.meta.outputs.project_dir }}
+        env:
+          FARZ_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          FARZ_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         shell: bash
         run: |
           set -euo pipefail
+          echo "::warning::Signing secrets are not configured; building a pre-release debug APK with an ephemeral key."
           GRADLE_CMD="gradle"
           if [ "${{ steps.meta.outputs.has_wrapper_jar }}" = "true" ]; then
             chmod +x ./gradlew
@@ -187,48 +264,100 @@ jobs:
         shell: bash
         run: rm -f "$RUNNER_TEMP/farz-release.jks"
 
-      - name: Stage raw APK directly for Release
+      - name: Verify signature & stage APK for Release
         id: stage
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release-assets
           VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          VERSION_CODE="${{ steps.meta.outputs.version_code }}"
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
+
           if [ "${{ steps.meta.outputs.can_sign }}" = "true" ]; then
-            SRC=$(find "${{ steps.meta.outputs.app_module_dir }}/build/outputs/apk/release" -maxdepth 2 -name "*.apk" | head -n 1)
+            SRC=$(find "${{ steps.meta.outputs.app_module_dir }}/build/outputs/apk/release" -maxdepth 2 -name "*.apk" | head -n 1 || true)
+            test -n "$SRC" && test -s "$SRC"
             OUT="FARZ-v${VERSION_NAME}-release.apk"
-            LABEL="Signed Release APK"
+            LABEL="Signed Official Release APK"
             PRERELEASE="false"
+            PKG_ID="${{ steps.meta.outputs.app_id }}"
+            UPDATE_NOTE="✅ **تحديث مباشر بدون حذف (In-Place Update):** هذه النسخة موقّعة بشهادة الإصدار الدائمة. أي تحديث رسمي قادم سيُثبّت مباشرة فوقها مع الحفاظ الكامل على جميع الإيصالات والقوالب والإعدادات."
           else
-            SRC=$(find "${{ steps.meta.outputs.app_module_dir }}/build/outputs/apk/debug" -maxdepth 2 -name "*.apk" | head -n 1)
-            OUT="FARZ-v${VERSION_NAME}-debug.apk"
-            LABEL="Debug Testing Build (no release signing secrets configured)"
+            SRC=$(find "${{ steps.meta.outputs.app_module_dir }}/build/outputs/apk/debug" -maxdepth 2 -name "*.apk" | head -n 1 || true)
+            test -n "$SRC" && test -s "$SRC"
+            OUT="FARZ-v${VERSION_NAME}-b${VERSION_CODE}-debug.apk"
+            LABEL="Pre-Release Debug APK (missing signing secrets)"
             PRERELEASE="true"
+            PKG_ID="${{ steps.meta.outputs.app_id }}.debug"
+            UPDATE_NOTE="⚠️ **تحذير:** لم يتم إعداد أسرار التوقيع الدائم (\`FARZ_KEYSTORE_BASE64\`, \`FARZ_KEYSTORE_PASSWORD\`, \`FARZ_KEY_ALIAS\`, \`FARZ_KEY_PASSWORD\`) في GitHub Secrets، لذا بُنيت نسخة اختبارية بمفتاح مؤقت وقد يطلب أندرويد حذف النسخة السابقة قبل التثبيت."
           fi
-          test -s "$SRC"
+
           cp "$SRC" "release-assets/$OUT"
+
+          # Verify APK signature strictly for official signed releases
+          CERT_SHA256="unavailable"
+          if [ -x "$APKSIGNER" ]; then
+            if [ "${{ steps.meta.outputs.can_sign }}" = "true" ]; then
+              SIGNER_OUT=$("$APKSIGNER" verify --print-certs "release-assets/$OUT")
+            else
+              SIGNER_OUT=$("$APKSIGNER" verify --print-certs "release-assets/$OUT" 2>&1 || true)
+            fi
+            CERT_SHA256=$(echo "$SIGNER_OUT" | grep -m1 "SHA-256 digest:" | awk '{print $NF}' || echo "unavailable")
+          elif [ "${{ steps.meta.outputs.can_sign }}" = "true" ]; then
+            echo "::error::apksigner not found at $APKSIGNER — cannot verify release signature"
+            exit 1
+          fi
+
+          if [ "${{ steps.meta.outputs.can_sign }}" = "true" ] && [ "$CERT_SHA256" = "unavailable" ]; then
+            echo "::error::Official release APK failed signing certificate verification!"
+            exit 1
+          fi
+
           SHA256=$(sha256sum "release-assets/$OUT" | awk '{print $1}')
+          FILE_SIZE=$(du -h "release-assets/$OUT" | cut -f1)
+
           echo "apk_path=release-assets/$OUT" >> "$GITHUB_OUTPUT"
           echo "apk_name=$OUT" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$FILE_SIZE" >> "$GITHUB_OUTPUT"
+          echo "pkg_id=$PKG_ID" >> "$GITHUB_OUTPUT"
           echo "build_label=$LABEL" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+          echo "update_note=$UPDATE_NOTE" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Release Verification"
+            echo "- **APK:** \`$OUT\` ($FILE_SIZE)"
+            echo "- **Package:** \`$PKG_ID\`"
+            echo "- **Version:** \`v${VERSION_NAME}\` (code \`${VERSION_CODE}\`)"
+            echo "- **Cert SHA-256:** \`$CERT_SHA256\`"
+            echo "- **APK SHA-256:** \`$SHA256\`"
+            echo ""
+            echo "$UPDATE_NOTE"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: FARZ ${{ github.ref_name }} (${{ steps.stage.outputs.build_label }})
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          name: FARZ ${{ steps.meta.outputs.release_tag }} — ${{ steps.stage.outputs.build_label }}
           prerelease: ${{ steps.stage.outputs.prerelease }}
           fail_on_unmatched_files: true
           files: ${{ steps.stage.outputs.apk_path }}
           body: |
-            ## FARZ (فرز) — ${{ github.ref_name }}
+            ## FARZ (فرز) — ${{ steps.meta.outputs.release_tag }}
 
-            - **Build Type:** ${{ steps.stage.outputs.build_label }}
-            - **Application ID:** `${{ steps.meta.outputs.app_id }}`
-            - **Version Name:** `${{ steps.meta.outputs.version_name }}`
-            - **Version Code:** `${{ steps.meta.outputs.version_code }}`
-            - **APK File:** `${{ steps.stage.outputs.apk_name }}`
-            - **SHA-256:** `${{ steps.stage.outputs.sha256 }}`
-            - **Commit:** `${{ github.sha }}`
+            ${{ steps.stage.outputs.update_note }}
+
+            | Field | Value |
+            | :--- | :--- |
+            | **Build Type** | ${{ steps.stage.outputs.build_label }} |
+            | **Application ID** | `${{ steps.stage.outputs.pkg_id }}` |
+            | **Version Name** | `${{ steps.meta.outputs.version_name }}` |
+            | **Version Code** | `${{ steps.meta.outputs.version_code }}` |
+            | **APK File** | `${{ steps.stage.outputs.apk_name }}` (${{ steps.stage.outputs.apk_size }}) |
+            | **Signing Cert SHA-256** | `${{ steps.stage.outputs.cert_sha256 }}` |
+            | **APK SHA-256** | `${{ steps.stage.outputs.sha256 }}` |
+            | **Commit** | `${{ github.sha }}` |

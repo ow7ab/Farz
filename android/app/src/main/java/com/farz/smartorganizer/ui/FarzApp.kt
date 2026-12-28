@@ -453,16 +453,12 @@ private fun DashboardScreen(
                 FarzCard(padding = 20.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = if (isArabic) "منظم الإيصالات المحلي جاهز" else "Your local receipt organizer is ready",
+                            text = stringResource(R.string.dashboard_first_run_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = c.textPrimary
                         )
                         Text(
-                            text = if (isArabic) {
-                                "أضف قالب إيصال من صورة مرجعية، ثم اضغط فحص المعرض للعثور على جميع الإيصالات وحساب الوارد والصادر محلياً على جهازك."
-                            } else {
-                                "Create a receipt template from a sample photo, then scan your gallery to detect receipts and compute exact incoming and outgoing totals offline."
-                            },
+                            text = stringResource(R.string.dashboard_first_run_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textMuted
                         )
@@ -503,7 +499,7 @@ private fun DashboardScreen(
                         value = analytics.confirmedReceiptCount.toString(),
                         icon = Icons.Rounded.CheckCircle,
                         modifier = Modifier.weight(1f),
-                        caption = if (isArabic) "عملية مؤكدة" else "Confirmed",
+                        caption = stringResource(R.string.dashboard_caption_confirmed),
                         onClick = {
                             viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.HIGH_CONFIDENCE) }
                             onNavigate(FarzScreen.RECEIPTS)
@@ -515,7 +511,7 @@ private fun DashboardScreen(
                         icon = Icons.Rounded.Warning,
                         valueColor = if (analytics.requiresReviewCount > 0) c.warningText else c.textPrimary,
                         modifier = Modifier.weight(1f),
-                        caption = if (isArabic) "بانتظار المراجعة" else "Needs review",
+                        caption = stringResource(R.string.dashboard_caption_review),
                         onClick = {
                             viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.REQUIRES_REVIEW) }
                             onNavigate(FarzScreen.RECEIPTS)
@@ -531,7 +527,7 @@ private fun DashboardScreen(
                         value = activeTemplateCount.toString(),
                         icon = Icons.Rounded.Style,
                         modifier = Modifier.weight(1f),
-                        caption = "${templates.size} ${if (isArabic) "إجمالي" else "total"}",
+                        caption = stringResource(R.string.dashboard_caption_total, templates.size),
                         onClick = { onNavigate(FarzScreen.TEMPLATES) }
                     )
                     FarzKpiCard(
@@ -540,7 +536,7 @@ private fun DashboardScreen(
                         icon = if (pendingDuplicates > 0) Icons.Rounded.FilterList else Icons.Rounded.Image,
                         valueColor = if (pendingDuplicates > 0) c.dangerText else c.textPrimary,
                         modifier = Modifier.weight(1f),
-                        caption = if (isArabic) "مفهرس محلياً: $indexedCount" else "Indexed: $indexedCount",
+                        caption = stringResource(R.string.dashboard_caption_indexed, indexedCount),
                         onClick = { onNavigate(FarzScreen.RECEIPTS) }
                     )
                 }
@@ -551,7 +547,7 @@ private fun DashboardScreen(
         if (analytics.currencySummaries.isNotEmpty()) {
             item {
                 FarzSectionHeader(
-                    title = if (isArabic) "الملخص المالي حسب العملة" else "Cashflow by Currency",
+                    title = stringResource(R.string.dashboard_cashflow_title),
                     actionLabel = stringResource(R.string.nav_reports),
                     onAction = { onNavigate(FarzScreen.REPORTS) }
                 )
@@ -567,7 +563,7 @@ private fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FarzSectionHeader(
                         title = stringResource(R.string.nav_templates),
-                        actionLabel = if (isArabic) "عرض الكل" else "Manage",
+                        actionLabel = stringResource(R.string.common_manage),
                         onAction = { onNavigate(FarzScreen.TEMPLATES) }
                     )
                     FarzCard(padding = 0.dp) {
@@ -627,8 +623,8 @@ private fun DashboardScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FarzSectionHeader(
-                        title = if (isArabic) "أحدث الإيصالات" else "Recent Receipts",
-                        actionLabel = if (isArabic) "عرض الكل" else "View all",
+                        title = stringResource(R.string.dashboard_recent_receipts),
+                        actionLabel = stringResource(R.string.common_view_all),
                         onAction = { onNavigate(FarzScreen.RECEIPTS) }
                     )
                     FarzCard(padding = 0.dp) {
@@ -657,7 +653,7 @@ private fun DashboardScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = row.bankName ?: if (isArabic) "بنك غير معروف" else "Unknown Bank",
+                                        text = row.bankName ?: stringResource(R.string.common_unknown_bank),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = c.textPrimary,
                                         maxLines = 1,
@@ -729,7 +725,7 @@ internal fun CurrencySummaryCard(summary: CurrencySummary, isArabic: Boolean) {
         ) {
             FarzStatusBadge(text = summary.currency, tone = FarzBadgeTone.BLUE)
             Text(
-                text = "${summary.incomingCount + summary.outgoingCount} ${if (isArabic) "عملية" else "tx"}",
+                text = "${summary.incomingCount + summary.outgoingCount} ${stringResource(R.string.common_tx_unit)}",
                 style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                 color = c.textMuted
             )
@@ -751,7 +747,7 @@ internal fun CurrencySummaryCard(summary: CurrencySummary, isArabic: Boolean) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${summary.incomingCount} ${if (isArabic) "عملية" else "tx"}",
+                    text = "${summary.incomingCount} ${stringResource(R.string.common_tx_unit)}",
                     style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                     color = c.textSubtle
                 )
@@ -775,7 +771,7 @@ internal fun CurrencySummaryCard(summary: CurrencySummary, isArabic: Boolean) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${summary.outgoingCount} ${if (isArabic) "عملية" else "tx"}",
+                    text = "${summary.outgoingCount} ${stringResource(R.string.common_tx_unit)}",
                     style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                     color = c.textSubtle
                 )
@@ -882,14 +878,14 @@ internal fun PermissionBanner(accessState: GalleryAccessState, onRequest: () -> 
 @Composable
 internal fun DatePresetRow(selected: DateRangePreset, isArabic: Boolean, onSelect: (DateRangePreset) -> Unit) {
     val labels = listOf(
-        DateRangePreset.TODAY to if (isArabic) "اليوم" else "Today",
-        DateRangePreset.YESTERDAY to if (isArabic) "أمس" else "Yesterday",
-        DateRangePreset.LAST_7_DAYS to if (isArabic) "7 أيام" else "7 Days",
-        DateRangePreset.LAST_30_DAYS to if (isArabic) "30 يوماً" else "30 Days",
-        DateRangePreset.THIS_MONTH to if (isArabic) "هذا الشهر" else "This Month",
-        DateRangePreset.LAST_MONTH to if (isArabic) "الشهر الماضي" else "Last Month",
-        DateRangePreset.THIS_YEAR to if (isArabic) "هذه السنة" else "This Year",
-        DateRangePreset.ALL to if (isArabic) "الكل" else "All"
+        DateRangePreset.TODAY to stringResource(R.string.preset_today),
+        DateRangePreset.YESTERDAY to stringResource(R.string.preset_yesterday),
+        DateRangePreset.LAST_7_DAYS to stringResource(R.string.preset_7_days),
+        DateRangePreset.LAST_30_DAYS to stringResource(R.string.preset_30_days),
+        DateRangePreset.THIS_MONTH to stringResource(R.string.preset_this_month),
+        DateRangePreset.LAST_MONTH to stringResource(R.string.preset_last_month),
+        DateRangePreset.THIS_YEAR to stringResource(R.string.preset_this_year),
+        DateRangePreset.ALL to stringResource(R.string.common_all)
     )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(labels) { (preset, label) ->
@@ -983,15 +979,11 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                                 )
                             }
                             IconButton(onClick = { showDeleteChoiceDialog = false }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_close), tint = c.textMuted, modifier = Modifier.size(18.dp))
                             }
                         }
                         Text(
-                            text = if (isArabic) {
-                                "اختر طريقة حذف ${selectedIds.size} إيصال:\n• الحذف النهائي يحذف الصور الأصلية من معرض الجهاز (بموافقة النظام) ومن التطبيق.\n• الإزالة من التطبيق فقط تحفظ الصور الأصلية في المعرض."
-                            } else {
-                                "Choose how to remove ${selectedIds.size} receipt(s):\n• Permanent Delete removes the original photos from your gallery (with system confirmation) and from FARZ.\n• Remove from App Only keeps original photos untouched in your gallery."
-                            },
+                            text = stringResource(R.string.delete_dialog_desc, selectedIds.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
                         )
@@ -1044,7 +1036,7 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                 color = c.textPrimary
             )
             Text(
-                text = if (isArabic) "${filteredRows.size} إيصال مطابق للفلتر الحالي" else "${filteredRows.size} receipts in view",
+                text = stringResource(R.string.receipts_count_in_view, filteredRows.size),
                 style = MaterialTheme.typography.bodySmall.merge(FarzMonoStyle),
                 color = c.textMuted
             )
@@ -1054,13 +1046,13 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
             value = filter.searchQuery,
             onValueChange = { q -> viewModel.updateFilter { it.copy(searchQuery = q) } },
             placeholder = {
-                Text(if (isArabic) "بحث بالبنك، المرجع، المرسل، المستفيد..." else "Search bank, reference, sender, recipient...")
+                Text(stringResource(R.string.receipts_search_hint))
             },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSubtle) },
             trailingIcon = {
                 if (filter.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { viewModel.updateFilter { it.copy(searchQuery = "") } }) {
-                        Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textSubtle)
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_reset), tint = c.textSubtle)
                     }
                 }
             },
@@ -1150,17 +1142,17 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FarzFilterChipButton(
-                    label = if (isArabic) "تحديد الكل" else "Select All",
+                    label = stringResource(R.string.action_select_all),
                     selected = false,
                     onClick = { viewModel.selection.selectAll(filteredRows.map { it.transactionId }) }
                 )
                 FarzFilterChipButton(
-                    label = if (isArabic) "الوارد فقط" else "Select Incoming",
+                    label = stringResource(R.string.action_select_incoming),
                     selected = false,
                     onClick = { viewModel.selection.selectByDirection(filteredRows, TransactionDirection.INCOMING) }
                 )
                 FarzFilterChipButton(
-                    label = if (isArabic) "الصادر فقط" else "Select Outgoing",
+                    label = stringResource(R.string.action_select_outgoing),
                     selected = false,
                     onClick = { viewModel.selection.selectByDirection(filteredRows, TransactionDirection.OUTGOING) }
                 )
@@ -1187,28 +1179,29 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                             ) {
                                 Icon(Icons.Rounded.Warning, contentDescription = null, tint = c.warningText, modifier = Modifier.size(18.dp))
                                 Text(
-                                    text = "${if (isArabic) "إيصالات مشتبه بتكرارها:" else "Suspected duplicates:"} ${pendingDuplicates.size}",
+                                    text = stringResource(R.string.receipts_suspected_duplicates, pendingDuplicates.size),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = c.warningText
                                 )
                             }
                             pendingDuplicates.take(3).forEach { cand ->
+                                val localizedDupReason = duplicateReasonLabel(cand.matchReason)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${cand.matchReason} (${(cand.similarityScore * 100).toInt()}%)",
+                                        text = "$localizedDupReason (${(cand.similarityScore * 100).toInt()}%)",
                                         style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                                         color = c.textSecondary,
                                         modifier = Modifier.weight(1f).padding(end = 6.dp)
                                     )
                                     TextButton(onClick = { viewModel.resolveDuplicate(cand, confirmDuplicate = true) }) {
-                                        Text(if (isArabic) "تكرار" else "Exclude", color = c.dangerText)
+                                        Text(stringResource(R.string.action_exclude_dup), color = c.dangerText)
                                     }
                                     TextButton(onClick = { viewModel.resolveDuplicate(cand, confirmDuplicate = false) }) {
-                                        Text(if (isArabic) "مختلف" else "Keep", color = c.accent)
+                                        Text(stringResource(R.string.action_keep_dup), color = c.accent)
                                     }
                                 }
                             }
@@ -1220,8 +1213,8 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
             if (groups.isEmpty()) {
                 item {
                     FarzEmptyState(
-                        title = if (isArabic) "لا توجد إيصالات مطابقة" else "No matching receipts",
-                        description = if (isArabic) "جرّب تغيير البحث أو النطاق الزمني." else "Try adjusting your search query or date filter.",
+                        title = stringResource(R.string.receipts_empty_title),
+                        description = stringResource(R.string.receipts_empty_desc),
                         icon = Icons.Rounded.ReceiptLong
                     )
                 }
@@ -1272,28 +1265,59 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
     }
 }
 
+private fun auditFieldLabelRes(fieldName: String): Int = when (fieldName) {
+    "bankName" -> R.string.audit_bank_name
+    "amountMinor" -> R.string.audit_amount
+    "currency" -> R.string.audit_currency
+    "transactionDate" -> R.string.audit_date
+    "transactionTime" -> R.string.audit_time
+    "direction" -> R.string.audit_direction
+    "referenceNumber" -> R.string.audit_reference
+    "senderName" -> R.string.audit_sender
+    "recipientName" -> R.string.audit_recipient
+    "recognitionStatus" -> R.string.audit_status
+    else -> R.string.audit_status
+}
+
+@Composable
+private fun duplicateReasonLabel(rawReason: String): String {
+    val upper = rawReason.uppercase(Locale.ROOT)
+    return when {
+        upper.contains("EXACT") || upper.contains("HASH") -> stringResource(R.string.dup_exact_hash)
+        upper.contains("REF") -> stringResource(R.string.dup_reference_match)
+        upper.contains("AMOUNT") || upper.contains("DATE") -> stringResource(R.string.dup_amount_date_match)
+        upper.contains("VISUAL") || upper.contains("DHASH") -> stringResource(R.string.dup_visual_match)
+        else -> rawReason
+    }
+}
+
+@Composable
 private fun formatReviewReasons(missingFieldsCsv: String, isArabic: Boolean): List<String> {
     if (missingFieldsCsv.isBlank()) return emptyList()
-    return missingFieldsCsv.split(",")
-        .map { it.trim() }
-        .filter { it.startsWith("reason:") }
-        .mapNotNull { token ->
-            when (token.removePrefix("reason:")) {
-                "arabic_ocr_limited" -> if (isArabic) "دقة قراءة النص العربي محدودة محلياً" else "Limited offline Arabic OCR text"
-                "missing_amount" -> if (isArabic) "لم يتم استخراج المبلغ بدقة" else "Amount not clearly extracted"
-                "missing_currency" -> if (isArabic) "العملة غير مذكورة في النص" else "Currency not explicit in text"
-                "missing_date" -> if (isArabic) "تاريخ المعاملة مفقود" else "Transaction date missing"
-                "missing_identifier" -> if (isArabic) "رقم المرجع أو العملية مفقود" else "Reference / transaction ID missing"
-                "missing_direction" -> if (isArabic) "اتجاه المعاملة غير محدد" else "Transfer direction uncertain"
-                "partial_financial_fields" -> if (isArabic) "حقول مالية جزئية — يحتاج تحققاً" else "Partial financial fields — please verify"
-                "low_visual_structure" -> if (isArabic) "تخطيط الصورة غير مطابق للإيصالات المعتادة" else "Unusual visual receipt layout"
-                "negative_context_warning" -> if (isArabic) "يحتوي على مؤشرات تطبيق غير مالي" else "Contains non-financial app cues"
-                "chat_like_layout" -> if (isArabic) "تخطيط يشبه محادثة أو رسائل" else "Chat-like message layout detected"
-                "photo_like_texture" -> if (isArabic) "مظهر قريب من صورة فوتوغرافية" else "Photo-like background texture"
-                else -> null
+    val context = LocalContext.current
+    return remember(missingFieldsCsv, isArabic, context) {
+        missingFieldsCsv.split(",")
+            .map { it.trim() }
+            .filter { it.startsWith("reason:") }
+            .mapNotNull { token ->
+                val resId = when (token.removePrefix("reason:")) {
+                    "arabic_ocr_limited" -> R.string.reason_arabic_ocr_limited
+                    "missing_amount" -> R.string.reason_missing_amount
+                    "missing_currency" -> R.string.reason_missing_currency
+                    "missing_date" -> R.string.reason_missing_date
+                    "missing_identifier" -> R.string.reason_missing_identifier
+                    "missing_direction" -> R.string.reason_missing_direction
+                    "partial_financial_fields" -> R.string.reason_partial_financial_fields
+                    "low_visual_structure" -> R.string.reason_low_visual_structure
+                    "negative_context_warning" -> R.string.reason_negative_context_warning
+                    "chat_like_layout" -> R.string.reason_chat_like_layout
+                    "photo_like_texture" -> R.string.reason_photo_like_texture
+                    else -> null
+                }
+                resId?.let { context.getString(it) }
             }
-        }
-        .distinct()
+            .distinct()
+    }
 }
 
 @Composable
@@ -1349,14 +1373,14 @@ private fun ReceiptCard(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = row.bankName ?: if (isArabic) "بنك غير معروف" else "Unknown Bank",
+                    text = row.bankName ?: stringResource(R.string.common_unknown_bank),
                     style = MaterialTheme.typography.titleSmall,
                     color = c.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${row.transactionDate ?: if (isArabic) "تاريخ مفقود" else "Missing date"} · ${row.referenceNumber ?: "—"}",
+                    text = "${row.transactionDate ?: stringResource(R.string.common_missing_date)} · ${row.referenceNumber ?: "—"}",
                     style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                     color = c.textMuted,
                     maxLines = 1,
@@ -1368,14 +1392,14 @@ private fun ReceiptCard(
                 ) {
                     FarzStatusBadge(
                         text = if (row.requiresReview) {
-                            "${if (isArabic) "محتمل" else "Possible"} · ${(row.confidence * 100).toInt()}%"
+                            "${stringResource(R.string.status_possible)} · ${(row.confidence * 100).toInt()}%"
                         } else {
-                            "${if (isArabic) "مؤكد" else "Confirmed"} · ${(row.confidence * 100).toInt()}%"
+                            "${stringResource(R.string.status_confirmed)} · ${(row.confidence * 100).toInt()}%"
                         },
                         tone = if (row.requiresReview) FarzBadgeTone.AMBER else FarzBadgeTone.EMERALD
                     )
                     if (row.isDuplicateExcluded) {
-                        FarzStatusBadge(text = "DUP", tone = FarzBadgeTone.RED)
+                        FarzStatusBadge(text = stringResource(R.string.badge_duplicate), tone = FarzBadgeTone.RED)
                     }
                 }
                 if (row.requiresReview && reviewReasons.isNotEmpty()) {
@@ -1417,10 +1441,11 @@ internal fun ReceiptDetailDialog(
     onDismiss: () -> Unit
 ) {
     val c = FarzTheme.colors
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val corrections by viewModel.observeCorrections(row.transactionId).collectAsStateWithLifecycle(emptyList())
     var bank by remember(row) { mutableStateOf(row.bankName.orEmpty()) }
     var amount by remember(row) { mutableStateOf(row.amountMinor?.let { MoneyUtils.toExactDecimalString(it, row.currencyDecimals) }.orEmpty()) }
-    var currency by remember(row) { mutableStateOf(row.currency ?: "SAR") }
+    var currency by remember(row, settings.defaultCurrency) { mutableStateOf(row.currency ?: settings.defaultCurrency) }
     var date by remember(row) { mutableStateOf(row.transactionDate.orEmpty()) }
     var time by remember(row) { mutableStateOf(row.transactionTime.orEmpty()) }
     var ref by remember(row) { mutableStateOf(row.referenceNumber.orEmpty()) }
@@ -1459,12 +1484,12 @@ internal fun ReceiptDetailDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isArabic) "تفاصيل الإيصال والتصحيح" else "Receipt Details & Correction",
+                            text = stringResource(R.string.detail_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = c.textPrimary
                         )
                         IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_close), tint = c.textMuted, modifier = Modifier.size(18.dp))
                         }
                     }
                     HorizontalDivider(thickness = 1.dp, color = c.divider)
@@ -1494,9 +1519,8 @@ internal fun ReceiptDetailDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "Confidence: %d%% · Visual %d%% · Layout %d%% · dHash %d%% · OCR %d%%",
+                                text = stringResource(
+                                    R.string.detail_score_summary,
                                     (row.confidence * 100).toInt(),
                                     (row.visualScore * 100).toInt(),
                                     (row.layoutScore * 100).toInt(),
@@ -1523,7 +1547,7 @@ internal fun ReceiptDetailDialog(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = if (isArabic) "سبب وضع الإيصال للمراجعة:" else "Why this needs review:",
+                                        text = stringResource(R.string.detail_why_review),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = c.warningText
@@ -1543,7 +1567,7 @@ internal fun ReceiptDetailDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FarzSecondaryButton(
-                                text = if (isArabic) "تأكيد كإيصال" else "Confirm Receipt",
+                                text = stringResource(R.string.action_confirm_receipt),
                                 icon = Icons.Rounded.CheckCircle,
                                 contentColor = c.successText,
                                 onClick = {
@@ -1553,7 +1577,7 @@ internal fun ReceiptDetailDialog(
                                 modifier = Modifier.weight(1f)
                             )
                             FarzSecondaryButton(
-                                text = if (isArabic) "ليس إيصالاً" else "Not a Receipt",
+                                text = stringResource(R.string.action_not_receipt),
                                 icon = Icons.Rounded.Block,
                                 contentColor = c.dangerText,
                                 onClick = {
@@ -1577,7 +1601,7 @@ internal fun ReceiptDetailDialog(
                         OutlinedTextField(
                             value = bank,
                             onValueChange = { bank = it },
-                            label = { Text(if (isArabic) "البنك" else "Bank") },
+                            label = { Text(stringResource(R.string.detail_field_bank)) },
                             singleLine = true,
                             shape = RoundedCornerShape(FarzTokens.ControlRadius),
                             colors = farzTextFieldColors(),
@@ -1587,7 +1611,7 @@ internal fun ReceiptDetailDialog(
                             OutlinedTextField(
                                 value = amount,
                                 onValueChange = { amount = it },
-                                label = { Text(if (isArabic) "المبلغ" else "Amount") },
+                                label = { Text(stringResource(R.string.detail_field_amount)) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(FarzTokens.ControlRadius),
                                 colors = farzTextFieldColors(),
@@ -1596,7 +1620,7 @@ internal fun ReceiptDetailDialog(
                             OutlinedTextField(
                                 value = currency,
                                 onValueChange = { currency = it },
-                                label = { Text(if (isArabic) "العملة" else "Currency") },
+                                label = { Text(stringResource(R.string.detail_field_currency)) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(FarzTokens.ControlRadius),
                                 colors = farzTextFieldColors(),
@@ -1607,7 +1631,7 @@ internal fun ReceiptDetailDialog(
                             OutlinedTextField(
                                 value = date,
                                 onValueChange = { date = it },
-                                label = { Text("yyyy-MM-dd") },
+                                label = { Text(stringResource(R.string.detail_field_date_label)) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(FarzTokens.ControlRadius),
                                 colors = farzTextFieldColors(),
@@ -1616,7 +1640,7 @@ internal fun ReceiptDetailDialog(
                             OutlinedTextField(
                                 value = time,
                                 onValueChange = { time = it },
-                                label = { Text("HH:mm") },
+                                label = { Text(stringResource(R.string.detail_field_time_label)) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(FarzTokens.ControlRadius),
                                 colors = farzTextFieldColors(),
@@ -1626,7 +1650,7 @@ internal fun ReceiptDetailDialog(
                         OutlinedTextField(
                             value = ref,
                             onValueChange = { ref = it },
-                            label = { Text(if (isArabic) "المرجع" else "Reference") },
+                            label = { Text(stringResource(R.string.detail_field_reference)) },
                             singleLine = true,
                             shape = RoundedCornerShape(FarzTokens.ControlRadius),
                             colors = farzTextFieldColors(),
@@ -1635,7 +1659,7 @@ internal fun ReceiptDetailDialog(
                         OutlinedTextField(
                             value = sender,
                             onValueChange = { sender = it },
-                            label = { Text(if (isArabic) "المرسل" else "Sender") },
+                            label = { Text(stringResource(R.string.detail_field_sender)) },
                             singleLine = true,
                             shape = RoundedCornerShape(FarzTokens.ControlRadius),
                             colors = farzTextFieldColors(),
@@ -1644,7 +1668,7 @@ internal fun ReceiptDetailDialog(
                         OutlinedTextField(
                             value = recipient,
                             onValueChange = { recipient = it },
-                            label = { Text(if (isArabic) "المستفيد" else "Recipient") },
+                            label = { Text(stringResource(R.string.detail_field_recipient)) },
                             singleLine = true,
                             shape = RoundedCornerShape(FarzTokens.ControlRadius),
                             colors = farzTextFieldColors(),
@@ -1652,7 +1676,7 @@ internal fun ReceiptDetailDialog(
                         )
                         if (row.rawOcrText.isNotBlank()) {
                             Text(
-                                text = if (isArabic) "النص الخام (OCR):" else "Raw OCR Text:",
+                                text = stringResource(R.string.detail_raw_ocr),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = c.textSecondary
                             )
@@ -1672,13 +1696,14 @@ internal fun ReceiptDetailDialog(
                         if (corrections.isNotEmpty()) {
                             HorizontalDivider(thickness = 1.dp, color = c.divider)
                             Text(
-                                text = if (isArabic) "سجل التعديلات:" else "Audit Trail:",
+                                text = stringResource(R.string.detail_audit_trail),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = c.textSecondary
                             )
                             corrections.take(5).forEach { entry ->
+                                val fieldLabel = stringResource(auditFieldLabelRes(entry.fieldName))
                                 Text(
-                                    text = "${entry.fieldName}: ${entry.oldValue ?: "—"} → ${entry.newValue ?: "—"}",
+                                    text = "$fieldLabel: ${entry.oldValue ?: "—"} → ${entry.newValue ?: "—"}",
                                     style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                                     color = c.textMuted
                                 )

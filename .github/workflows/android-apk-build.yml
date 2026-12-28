@@ -51,8 +51,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Detect Android project directory and Gradle metadata
+      - name: Detect Android project directory, Gradle metadata & signing availability
         id: meta
+        env:
+          HAS_KS: ${{ secrets.FARZ_KEYSTORE_BASE64 != '' }}
+          HAS_KS_PWD: ${{ secrets.FARZ_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.FARZ_KEY_ALIAS != '' }}
+          HAS_KEY_PWD: ${{ secrets.FARZ_KEY_PASSWORD != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -82,10 +87,17 @@ jobs:
           APP_MODULE_NAME="${APP_MODULE_NAME#./}"
           APP_MODULE_NAME="${APP_MODULE_NAME#/}"
 
-          # Parse applicationId, versionCode, versionName from Gradle configuration
+          # Parse applicationId, defaultVersionCode/versionCode, defaultVersionName/versionName
           APP_ID=$(grep -oE 'applicationId\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "unknown")
-          VERSION_CODE=$(grep -oE 'versionCode\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "0")
-          VERSION_NAME=$(grep -oE 'versionName\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "0.0.0")
+          BASE_VERSION_CODE=$(grep -oE '(defaultVersionCode|versionCode)\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "2")
+          VERSION_NAME=$(grep -oE '(defaultVersionName|versionName)\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "1.1.0")
+          VERSION_CODE=$((BASE_VERSION_CODE + ${GITHUB_RUN_NUMBER:-0}))
+
+          HAS_PERSISTENT_KEY="false"
+          if [ "$HAS_KS" = "true" ] && [ "$HAS_KS_PWD" = "true" ] && [ "$HAS_ALIAS" = "true" ] && [ "$HAS_KEY_PWD" = "true" ]; then
+            HAS_PERSISTENT_KEY="true"
+          fi
+
           HAS_WRAPPER_JAR="false"
           if [ -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" ] && [ -f "$PROJECT_DIR/gradlew" ]; then
             HAS_WRAPPER_JAR="true"
@@ -97,8 +109,9 @@ jobs:
           echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "has_persistent_key=$HAS_PERSISTENT_KEY" >> "$GITHUB_OUTPUT"
           echo "has_wrapper_jar=$HAS_WRAPPER_JAR" >> "$GITHUB_OUTPUT"
-          echo "Detected project=$PROJECT_DIR module=$APP_MODULE_NAME appId=$APP_ID v${VERSION_NAME} (${VERSION_CODE})"
+          echo "Detected project=$PROJECT_DIR module=$APP_MODULE_NAME appId=$APP_ID v${VERSION_NAME} (${VERSION_CODE}) persistentKey=$HAS_PERSISTENT_KEY"
 
       - name: Set up JDK 17 (Temurin)
         uses: actions/setup-java@v4
@@ -148,6 +161,9 @@ jobs:
       - name: Run unit tests
         shell: bash
         working-directory: ${{ steps.meta.outputs.project_dir }}
+        env:
+          FARZ_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          FARZ_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           set -euo pipefail
           GRADLE_CMD="gradle"
@@ -200,6 +216,9 @@ jobs:
         continue-on-error: true
         shell: bash
         working-directory: ${{ steps.meta.outputs.project_dir }}
+        env:
+          FARZ_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          FARZ_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           set -euo pipefail
           GRADLE_CMD="gradle"
@@ -217,9 +236,26 @@ jobs:
           retention-days: 14
           path: ${{ steps.meta.outputs.app_module_dir }}/build/reports/lint-results-debug.html
 
+      - name: Prepare optional persistent debug keystore
+        if: steps.meta.outputs.has_persistent_key == 'true'
+        env:
+          FARZ_KEYSTORE_BASE64: ${{ secrets.FARZ_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$FARZ_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/farz-debug.jks"
+          chmod 600 "$RUNNER_TEMP/farz-debug.jks"
+
       - name: Build Debug APK
         shell: bash
         working-directory: ${{ steps.meta.outputs.project_dir }}
+        env:
+          FARZ_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          FARZ_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          FARZ_DEBUG_KEYSTORE_PATH: ${{ steps.meta.outputs.has_persistent_key == 'true' && format('{0}/farz-debug.jks', runner.temp) || '' }}
+          FARZ_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.FARZ_KEYSTORE_PASSWORD }}
+          FARZ_DEBUG_KEY_ALIAS: ${{ secrets.FARZ_KEY_ALIAS }}
+          FARZ_DEBUG_KEY_PASSWORD: ${{ secrets.FARZ_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           GRADLE_CMD="gradle"
@@ -260,6 +296,11 @@ jobs:
             exit 1
           fi
 
+      - name: Cleanup temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/farz-debug.jks"
+
       - name: Upload Gradle failure logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -271,7 +312,7 @@ jobs:
             ${{ runner.temp }}/gradle-test.log
             ${{ runner.temp }}/gradle-assemble.log
 
-      - name: Verify APK, inspect package info, and stage artifact
+      - name: Verify APK, inspect signature & package info, and stage artifact
         id: apk
         shell: bash
         run: |
@@ -284,7 +325,7 @@ jobs:
 
           VERSION_NAME="${{ steps.meta.outputs.version_name }}"
           VERSION_CODE="${{ steps.meta.outputs.version_code }}"
-          APK_NAME="FARZ-v${VERSION_NAME}-debug.apk"
+          APK_NAME="FARZ-v${VERSION_NAME}-b${VERSION_CODE}-debug.apk"
           STAGING_DIR="build-artifact"
           mkdir -p "$STAGING_DIR"
           cp "$APK_SOURCE" "$STAGING_DIR/$APK_NAME"
@@ -302,18 +343,33 @@ jobs:
             BADGING="aapt2 unavailable at $AAPT2"
           fi
 
+          # Verify APK signature & print certificate SHA-256 via apksigner
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
+          CERT_SHA256="unavailable"
+          if [ -x "$APKSIGNER" ]; then
+            SIGNER_OUT=$("$APKSIGNER" verify --print-certs "$STAGING_DIR/$APK_NAME" 2>&1 || true)
+            CERT_SHA256=$(echo "$SIGNER_OUT" | grep -m1 "SHA-256 digest:" | awk '{print $NF}' || echo "unavailable")
+          fi
+
+          SIGN_MODE="Ephemeral runner debug key (requires uninstall before next CI build)"
+          if [ "${{ steps.meta.outputs.has_persistent_key }}" = "true" ]; then
+            SIGN_MODE="Persistent repository keystore (supports in-place updates)"
+          fi
+
           cat > "$STAGING_DIR/build-info.txt" <<EOF
           Application: FARZ (فرز)
           APK Filename: $APK_NAME
-          Application ID: ${{ steps.meta.outputs.app_id }} (debug suffix applied on device)
+          Application ID: ${{ steps.meta.outputs.app_id }}.debug
           Version Name: $VERSION_NAME
           Version Code: $VERSION_CODE
           Build Type: debug
+          Signing Mode: $SIGN_MODE
+          Signing Cert SHA-256: $CERT_SHA256
           Git Commit SHA: ${{ github.sha }}
           Git Ref: ${{ github.ref_name }}
           Build Date (UTC): $BUILD_DATE
           File Size: $FILE_SIZE_HUMAN ($FILE_SIZE bytes)
-          SHA-256: $SHA256
+          APK SHA-256: $SHA256
           Lint Outcome: ${{ steps.lint.outcome }}
 
           Package Verification:
@@ -323,6 +379,8 @@ jobs:
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_size=$FILE_SIZE_HUMAN" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+          echo "sign_mode=$SIGN_MODE" >> "$GITHUB_OUTPUT"
           echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
           cat "$STAGING_DIR/build-info.txt"
 
@@ -345,13 +403,19 @@ jobs:
             echo ""
             echo "| Field | Value |"
             echo "| :--- | :--- |"
-            echo "| **Application ID** | \`${{ steps.meta.outputs.app_id }}\` (debug adds \`.debug\`) |"
+            echo "| **Application ID** | \`${{ steps.meta.outputs.app_id }}.debug\` |"
             echo "| **Version** | \`v${{ steps.meta.outputs.version_name }}\` (code \`${{ steps.meta.outputs.version_code }}\`) |"
             echo "| **Build Type** | Debug APK |"
+            echo "| **Signing Mode** | ${{ steps.apk.outputs.sign_mode }} |"
+            echo "| **Cert SHA-256** | \`${{ steps.apk.outputs.cert_sha256 }}\` |"
             echo "| **Artifact Name** | \`FARZ-Android-APK\` |"
             echo "| **APK File** | \`${{ steps.apk.outputs.apk_name }}\` (${{ steps.apk.outputs.apk_size }}) |"
-            echo "| **SHA-256** | \`${{ steps.apk.outputs.sha256 }}\` |"
+            echo "| **APK SHA-256** | \`${{ steps.apk.outputs.sha256 }}\` |"
             echo "| **Commit** | \`${{ github.sha }}\` |"
             echo "| **Build Date (UTC)** | \`${{ steps.apk.outputs.build_date }}\` |"
             echo "| **Lint Outcome** | \`${{ steps.lint.outcome }}\` |"
+            if [ "${{ steps.meta.outputs.has_persistent_key }}" != "true" ]; then
+              echo ""
+              echo "> **Warning:** Persistent signing secrets (\`FARZ_KEYSTORE_BASE64\`, \`FARZ_KEYSTORE_PASSWORD\`, \`FARZ_KEY_ALIAS\`, \`FARZ_KEY_PASSWORD\`) are not configured. GitHub Actions generated a temporary debug key, so Android will require uninstalling previous CI builds before installing this one."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

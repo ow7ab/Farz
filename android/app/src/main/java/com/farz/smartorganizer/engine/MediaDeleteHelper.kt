@@ -42,8 +42,12 @@ object MediaDeleteHelper {
             }
 
     fun preparePermanentDelete(context: Context, uris: List<Uri>): PermanentDeletePrepResult {
+        val lctx = com.farz.smartorganizer.util.LocaleHelper.localizedContext(
+            context,
+            com.farz.smartorganizer.util.LocaleHelper.getSavedLanguage(context)
+        )
         if (uris.isEmpty()) {
-            return PermanentDeletePrepResult.Error("No valid gallery image URIs found")
+            return PermanentDeletePrepResult.Error(lctx.getString(com.farz.smartorganizer.R.string.delete_no_valid_uris))
         }
 
         val resolver = context.contentResolver
@@ -53,7 +57,7 @@ object MediaDeleteHelper {
                 val pendingIntent = MediaStore.createDeleteRequest(resolver, uris)
                 PermanentDeletePrepResult.RequiresConsent(intentSender = pendingIntent.intentSender)
             }.getOrElse { err ->
-                PermanentDeletePrepResult.Error(err.message ?: "Unable to create delete request")
+                PermanentDeletePrepResult.Error(err.message ?: lctx.getString(com.farz.smartorganizer.R.string.delete_unable_create_request))
             }
         }
 
@@ -75,9 +79,9 @@ object MediaDeleteHelper {
                         remainingLegacyUris = remaining
                     )
                 }
-                return PermanentDeletePrepResult.Error(sec.message ?: "Permission denied while deleting image")
+                return PermanentDeletePrepResult.Error(sec.message ?: lctx.getString(com.farz.smartorganizer.R.string.delete_permission_denied))
             } catch (err: Exception) {
-                return PermanentDeletePrepResult.Error(err.message ?: "Failed to delete image")
+                return PermanentDeletePrepResult.Error(err.message ?: lctx.getString(com.farz.smartorganizer.R.string.delete_failed_generic))
             }
         }
         return PermanentDeletePrepResult.Completed(deleted)

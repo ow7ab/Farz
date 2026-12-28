@@ -4,33 +4,71 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import com.farz.smartorganizer.R
 import com.farz.smartorganizer.data.local.dao.ReceiptArchiveRow
+import com.farz.smartorganizer.data.local.entity.RecognitionStatus
+import com.farz.smartorganizer.data.local.entity.TransactionDirection
+import com.farz.smartorganizer.util.LocaleHelper
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Offline report exporter writing CSV, multi-page PDF, and valid OOXML Excel (.xlsx) files
+ * Offline report exporter writing localized CSV, multi-page PDF, and valid OOXML Excel (.xlsx) files
  * strictly inside cacheDir/exports/ (shared safely via scoped FileProvider).
  */
 object ReportExporter {
 
+    private const val STALE_EXPORT_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
     private fun exportsDir(context: Context): File =
-        File(context.cacheDir, "exports").apply { mkdirs() }
+        File(context.cacheDir, "exports").apply {
+            mkdirs()
+            // Clean up stale cached report exports older than 24h
+            val cutoff = System.currentTimeMillis() - STALE_EXPORT_MAX_AGE_MS
+            listFiles()?.forEach { file ->
+                if (file.isFile && file.lastModified() < cutoff) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+
+    private fun directionLabel(lctx: Context, dir: TransactionDirection): String = when (dir) {
+        TransactionDirection.INCOMING -> lctx.getString(R.string.dir_incoming)
+        TransactionDirection.OUTGOING -> lctx.getString(R.string.dir_outgoing)
+        TransactionDirection.UNKNOWN -> lctx.getString(R.string.dir_unknown)
+    }
+
+    private fun statusLabel(lctx: Context, status: RecognitionStatus): String = when (status) {
+        RecognitionStatus.HIGH_CONFIDENCE -> lctx.getString(R.string.status_high)
+        RecognitionStatus.REQUIRES_REVIEW -> lctx.getString(R.string.status_review)
+        RecognitionStatus.NOT_RECOGNIZED -> lctx.getString(R.string.status_unrecognized)
+    }
 
     fun exportCsv(
         context: Context,
         periodLabel: String,
         rows: List<ReceiptArchiveRow>,
-        snapshot: AnalyticsSnapshot
+        snapshot: AnalyticsSnapshot,
+        language: String = LocaleHelper.getSavedLanguage(context)
     ): File {
+        val lctx = LocaleHelper.localizedContext(context, language)
         val out = File(exportsDir(context), "FARZ_Report_${System.currentTimeMillis()}.csv")
         val sb = StringBuilder()
         // UTF-8 BOM so Excel opens Arabic characters properly
         sb.append('\uFEFF')
-        sb.appendLine("Report Period,${MoneyUtils.safeCsvCell(periodLabel)}")
-        sb.appendLine("Currency,Incoming Total,Outgoing Total,Net Difference,Incoming Count,Outgoing Count")
+        sb.appendLine("${MoneyUtils.safeCsvCell(lctx.getString(R.string.reports_col_period))},${MoneyUtils.safeCsvCell(periodLabel)}")
+        sb.appendLine(
+            listOf(
+                lctx.getString(R.string.reports_col_currency),
+                lctx.getString(R.string.reports_col_incoming),
+                lctx.getString(R.string.reports_col_outgoing),
+                lctx.getString(R.string.reports_col_net),
+                lctx.getString(R.string.reports_col_in_count),
+                lctx.getString(R.string.reports_col_out_count)
+            ).joinToString(",") { MoneyUtils.safeCsvCell(it) }
+        )
         for (s in snapshot.currencySummaries) {
             sb.appendLine(
                 listOf(
@@ -44,23 +82,41 @@ object ReportExporter {
             )
         }
         sb.appendLine()
-        sb.appendLine("Date,Time,Bank,Direction,Amount,Currency,Reference,Sender,Recipient,Status,Confirmed,DuplicateExcluded")
+        sb.appendLine(
+            listOf(
+                lctx.getString(R.string.reports_col_date),
+                lctx.getString(R.string.reports_col_time),
+                lctx.getString(R.string.reports_col_bank),
+                lctx.getString(R.string.reports_col_direction),
+                lctx.getString(R.string.reports_col_amount),
+                lctx.getString(R.string.reports_col_currency),
+                lctx.getString(R.string.reports_col_reference),
+                lctx.getString(R.string.reports_col_sender),
+                lctx.getString(R.string.reports_col_recipient),
+                lctx.getString(R.string.reports_col_status),
+                lctx.getString(R.string.reports_col_confirmed),
+                lctx.getString(R.string.reports_col_duplicate)
+            ).joinToString(",") { MoneyUtils.safeCsvCell(it) }
+        )
+        val yes = lctx.getString(R.string.reports_yes)
+        val no = lctx.getString(R.string.reports_no)
+        val missing = lctx.getString(R.string.reports_missing)
         for (r in rows) {
             val amountStr = r.amountMinor?.let { MoneyUtils.toExactDecimalString(it, r.currencyDecimals) } ?: ""
             sb.appendLine(
                 listOf(
-                    MoneyUtils.safeCsvCell(r.transactionDate ?: "MISSING"),
+                    MoneyUtils.safeCsvCell(r.transactionDate ?: missing),
                     MoneyUtils.safeCsvCell(r.transactionTime ?: ""),
                     MoneyUtils.safeCsvCell(r.bankName ?: ""),
-                    MoneyUtils.safeCsvCell(r.direction.name),
+                    MoneyUtils.safeCsvCell(directionLabel(lctx, r.direction)),
                     amountStr,
                     MoneyUtils.safeCsvCell(r.currency ?: ""),
                     MoneyUtils.safeCsvCell(r.referenceNumber ?: ""),
                     MoneyUtils.safeCsvCell(r.senderName ?: ""),
                     MoneyUtils.safeCsvCell(r.recipientName ?: ""),
-                    MoneyUtils.safeCsvCell(r.recognitionStatus.name),
-                    r.isConfirmed.toString(),
-                    r.isDuplicateExcluded.toString()
+                    MoneyUtils.safeCsvCell(statusLabel(lctx, r.recognitionStatus)),
+                    MoneyUtils.safeCsvCell(if (r.isConfirmed) yes else no),
+                    MoneyUtils.safeCsvCell(if (r.isDuplicateExcluded) yes else no)
                 ).joinToString(",")
             )
         }
@@ -72,25 +128,36 @@ object ReportExporter {
         context: Context,
         periodLabel: String,
         rows: List<ReceiptArchiveRow>,
-        snapshot: AnalyticsSnapshot
+        snapshot: AnalyticsSnapshot,
+        language: String = LocaleHelper.getSavedLanguage(context)
     ): File {
+        val lctx = LocaleHelper.localizedContext(context, language)
+        val isArabic = LocaleHelper.normalizeLanguage(language) == LocaleHelper.LANG_AR
         val out = File(exportsDir(context), "FARZ_Report_${System.currentTimeMillis()}.pdf")
         val doc = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
-        val titlePaint = Paint().apply {
-            color = Color.parseColor("#CA2851")
+        val marginX = 32f
+        val drawX = if (isArabic) pageWidth - marginX else marginX
+        val align = if (isArabic) Paint.Align.RIGHT else Paint.Align.LEFT
+
+        // Unified FARZ master brand blue (#1D4ED8)
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1D4ED8")
             textSize = 18f
             isFakeBoldText = true
+            textAlign = align
         }
-        val headerPaint = Paint().apply {
-            color = Color.BLACK
+        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0F172A")
             textSize = 11f
             isFakeBoldText = true
+            textAlign = align
         }
-        val bodyPaint = Paint().apply {
-            color = Color.DKGRAY
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#334155")
             textSize = 9.5f
+            textAlign = align
         }
 
         var pageNum = 1
@@ -98,24 +165,43 @@ object ReportExporter {
         var canvas = page.canvas
         var y = 44f
 
-        canvas.drawText("FARZ - Financial Receipt Report", 32f, y, titlePaint)
+        canvas.drawText(lctx.getString(R.string.reports_title_doc), drawX, y, titlePaint)
         y += 20f
-        canvas.drawText("Period: $periodLabel  |  Confirmed: ${snapshot.confirmedReceiptCount}  |  Review: ${snapshot.requiresReviewCount}", 32f, y, bodyPaint)
+        canvas.drawText(
+            lctx.getString(R.string.reports_doc_summary, periodLabel, snapshot.confirmedReceiptCount, snapshot.requiresReviewCount),
+            drawX,
+            y,
+            bodyPaint
+        )
         y += 22f
 
-        canvas.drawText("Totals Grouped by Currency (Exact Minor Units)", 32f, y, headerPaint)
+        canvas.drawText(lctx.getString(R.string.reports_doc_totals_heading), drawX, y, headerPaint)
         y += 16f
         for (s in snapshot.currencySummaries) {
             val inStr = MoneyUtils.formatMinor(s.incomingMinor, s.decimals, s.currency)
             val outStr = MoneyUtils.formatMinor(s.outgoingMinor, s.decimals, s.currency)
             val netStr = MoneyUtils.formatMinor(s.netMinor, s.decimals, s.currency)
-            canvas.drawText("${s.currency}  |  In: $inStr (${s.incomingCount})  |  Out: $outStr (${s.outgoingCount})  |  Net: $netStr", 32f, y, bodyPaint)
+            val summaryLine = if (isArabic) {
+                "${s.currency}  |  وارد: $inStr (${s.incomingCount})  |  صادر: $outStr (${s.outgoingCount})  |  صافي: $netStr"
+            } else {
+                "${s.currency}  |  In: $inStr (${s.incomingCount})  |  Out: $outStr (${s.outgoingCount})  |  Net: $netStr"
+            }
+            canvas.drawText(summaryLine, drawX, y, bodyPaint)
             y += 14f
         }
         y += 14f
-        canvas.drawText("Date | Bank | Direction | Amount | Ref | Status", 32f, y, headerPaint)
+        val colsHeader = listOf(
+            lctx.getString(R.string.reports_col_date),
+            lctx.getString(R.string.reports_col_bank),
+            lctx.getString(R.string.reports_col_direction),
+            lctx.getString(R.string.reports_col_amount),
+            lctx.getString(R.string.reports_col_reference),
+            lctx.getString(R.string.reports_col_status)
+        ).joinToString(" | ")
+        canvas.drawText(colsHeader, drawX, y, headerPaint)
         y += 14f
 
+        val missing = lctx.getString(R.string.reports_missing)
         for (r in rows) {
             if (y > pageHeight - 40f) {
                 doc.finishPage(page)
@@ -123,12 +209,12 @@ object ReportExporter {
                 page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
                 canvas = page.canvas
                 y = 40f
-                canvas.drawText("FARZ Report (cont. page $pageNum)", 32f, y, headerPaint)
+                canvas.drawText(lctx.getString(R.string.reports_doc_continued, pageNum), drawX, y, headerPaint)
                 y += 18f
             }
-            val amt = r.amountMinor?.let { MoneyUtils.formatMinor(it, r.currencyDecimals, r.currency) } ?: "MISSING"
-            val line = "${r.transactionDate ?: "NO-DATE"} | ${r.bankName ?: "-"} | ${r.direction.name} | $amt | ${r.referenceNumber ?: "-"} | ${r.recognitionStatus.name}"
-            canvas.drawText(line.take(96), 32f, y, bodyPaint)
+            val amt = r.amountMinor?.let { MoneyUtils.formatMinor(it, r.currencyDecimals, r.currency) } ?: missing
+            val line = "${r.transactionDate ?: missing} | ${r.bankName ?: "-"} | ${directionLabel(lctx, r.direction)} | $amt | ${r.referenceNumber ?: "-"} | ${statusLabel(lctx, r.recognitionStatus)}"
+            canvas.drawText(line.take(96), drawX, y, bodyPaint)
             y += 13f
         }
         doc.finishPage(page)
@@ -145,12 +231,24 @@ object ReportExporter {
         context: Context,
         periodLabel: String,
         rows: List<ReceiptArchiveRow>,
-        snapshot: AnalyticsSnapshot
+        snapshot: AnalyticsSnapshot,
+        language: String = LocaleHelper.getSavedLanguage(context)
     ): File {
+        val lctx = LocaleHelper.localizedContext(context, language)
+        val isArabic = LocaleHelper.normalizeLanguage(language) == LocaleHelper.LANG_AR
         val out = File(exportsDir(context), "FARZ_Report_${System.currentTimeMillis()}.xlsx")
         val sheetRows = mutableListOf<List<String>>()
-        sheetRows.add(listOf("FARZ Financial Receipt Report", periodLabel))
-        sheetRows.add(listOf("Currency", "Incoming Total", "Outgoing Total", "Net Difference", "Incoming Count", "Outgoing Count"))
+        sheetRows.add(listOf(lctx.getString(R.string.reports_title_doc), periodLabel))
+        sheetRows.add(
+            listOf(
+                lctx.getString(R.string.reports_col_currency),
+                lctx.getString(R.string.reports_col_incoming),
+                lctx.getString(R.string.reports_col_outgoing),
+                lctx.getString(R.string.reports_col_net),
+                lctx.getString(R.string.reports_col_in_count),
+                lctx.getString(R.string.reports_col_out_count)
+            )
+        )
         for (s in snapshot.currencySummaries) {
             sheetRows.add(
                 listOf(
@@ -164,25 +262,43 @@ object ReportExporter {
             )
         }
         sheetRows.add(emptyList())
-        sheetRows.add(listOf("Date", "Time", "Bank", "Direction", "Amount", "Currency", "Reference", "Sender", "Recipient", "Status", "Confirmed"))
+        sheetRows.add(
+            listOf(
+                lctx.getString(R.string.reports_col_date),
+                lctx.getString(R.string.reports_col_time),
+                lctx.getString(R.string.reports_col_bank),
+                lctx.getString(R.string.reports_col_direction),
+                lctx.getString(R.string.reports_col_amount),
+                lctx.getString(R.string.reports_col_currency),
+                lctx.getString(R.string.reports_col_reference),
+                lctx.getString(R.string.reports_col_sender),
+                lctx.getString(R.string.reports_col_recipient),
+                lctx.getString(R.string.reports_col_status),
+                lctx.getString(R.string.reports_col_confirmed)
+            )
+        )
+        val yes = lctx.getString(R.string.reports_yes)
+        val no = lctx.getString(R.string.reports_no)
+        val missing = lctx.getString(R.string.reports_missing)
         for (r in rows) {
             sheetRows.add(
                 listOf(
-                    r.transactionDate ?: "MISSING",
+                    r.transactionDate ?: missing,
                     r.transactionTime ?: "",
                     r.bankName ?: "",
-                    r.direction.name,
+                    directionLabel(lctx, r.direction),
                     r.amountMinor?.let { MoneyUtils.toExactDecimalString(it, r.currencyDecimals) } ?: "",
                     r.currency ?: "",
                     r.referenceNumber ?: "",
                     r.senderName ?: "",
                     r.recipientName ?: "",
-                    r.recognitionStatus.name,
-                    r.isConfirmed.toString()
+                    statusLabel(lctx, r.recognitionStatus),
+                    if (r.isConfirmed) yes else no
                 )
             )
         }
 
+        val sheetName = if (isArabic) "تقرير فرز" else "FARZ Report"
         ZipOutputStream(FileOutputStream(out)).use { zip ->
             zip.writeTextEntry(
                 "[Content_Types].xml",
@@ -205,7 +321,7 @@ object ReportExporter {
                 "xl/workbook.xml",
                 """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets><sheet name="FARZ Report" sheetId="1" r:id="rId1"/></sheets>
+  <sheets><sheet name="$sheetName" sheetId="1" r:id="rId1"/></sheets>
 </workbook>"""
             )
             zip.writeTextEntry(
@@ -215,15 +331,16 @@ object ReportExporter {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
 </Relationships>"""
             )
-            zip.writeTextEntry("xl/worksheets/sheet1.xml", buildSheetXml(sheetRows))
+            zip.writeTextEntry("xl/worksheets/sheet1.xml", buildSheetXml(sheetRows, rightToLeft = isArabic))
         }
         return out
     }
 
-    private fun buildSheetXml(rows: List<List<String>>): String {
+    private fun buildSheetXml(rows: List<List<String>>, rightToLeft: Boolean): String {
         val sb = StringBuilder()
+        val rtlAttr = if (rightToLeft) " rightToLeft=\"1\"" else ""
         sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+        sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"$rtlAttr/></sheetViews><sheetData>""")
         rows.forEachIndexed { rowIdx, cols ->
             val rNum = rowIdx + 1
             sb.append("""<row r="$rNum">""")

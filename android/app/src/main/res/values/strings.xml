@@ -4,20 +4,42 @@
     <string name="app_name">فرز</string>
     <string name="app_brand">FARZ | فرز</string>
 
+    <!-- Navigation -->
     <string name="nav_dashboard">الرئيسية</string>
     <string name="nav_receipts">الإيصالات</string>
     <string name="nav_templates">القوالب</string>
     <string name="nav_reports">التقارير</string>
     <string name="nav_settings">الإعدادات</string>
+    <string name="nav_search">بحث شامل</string>
+    <string name="nav_more">المزيد</string>
+    <string name="nav_scan_history">سجل الفحص</string>
+    <string name="nav_permissions">الخصوصية والصلاحيات</string>
+    <string name="nav_add_template">إضافة قالب</string>
+    <string name="nav_overview">نظرة عامة</string>
+    <string name="nav_tools">الأدوات</string>
+    <string name="nav_system">النظام</string>
 
-    <string name="dashboard_subtitle">تحليل إيصالات التحويل المالي محلياً على جهازك</string>
-    <string name="kpi_incoming">إجمالي الوارد</string>
-    <string name="kpi_outgoing">إجمالي الصادر</string>
-    <string name="kpi_net">الصافي</string>
-    <string name="kpi_recognized">إيصالات مؤكدة</string>
-    <string name="kpi_review">تحتاج مراجعة</string>
-    <string name="kpi_duplicates">مشتبه بتكرارها</string>
+    <!-- Common -->
+    <string name="common_light">فاتح</string>
+    <string name="common_dark">داكن</string>
+    <string name="common_light_mode">الوضع الفاتح</string>
+    <string name="common_dark_mode">الوضع الداكن</string>
+    <string name="common_enabled">مفعل</string>
+    <string name="common_disabled">معطل</string>
+    <string name="common_close">إغلاق</string>
+    <string name="common_all">الكل</string>
+    <string name="common_reset">إعادة تعيين</string>
+    <string name="common_confirm">تأكيد</string>
+    <string name="common_no_data">لا توجد سجلات بعد</string>
+    <string name="common_view_all">عرض الكل</string>
+    <string name="common_manage">إدارة</string>
+    <string name="common_add">إضافة</string>
+    <string name="common_tx_unit">عملية</string>
+    <string name="common_unknown_bank">بنك غير معروف</string>
+    <string name="common_missing_date">تاريخ مفقود</string>
+    <string name="common_total">إجمالي</string>
 
+    <!-- Actions -->
     <string name="action_add_template">إضافة قالب إيصال</string>
     <string name="action_scan_gallery">فحص المعرض</string>
     <string name="action_full_rescan">إعادة فحص شامل</string>
@@ -30,55 +52,237 @@
     <string name="action_delete">حذف</string>
     <string name="action_edit">تعديل</string>
     <string name="action_clear_all">مسح جميع بيانات التطبيق</string>
+    <string name="action_stop_scan">إيقاف الفحص</string>
+    <string name="action_delete_permanent">حذف نهائي من الجهاز</string>
+    <string name="action_remove_app_only">إزالة من التطبيق فقط</string>
+    <string name="action_select_all">تحديد الكل</string>
+    <string name="action_select_incoming">الوارد فقط</string>
+    <string name="action_select_outgoing">الصادر فقط</string>
+    <string name="action_confirm_receipt">تأكيد كإيصال</string>
+    <string name="action_not_receipt">ليس إيصالاً</string>
+    <string name="action_exclude_dup">تكرار</string>
+    <string name="action_keep_dup">مختلف</string>
 
+    <!-- Dashboard -->
+    <string name="dashboard_subtitle">تحليل إيصالات التحويل المالي محلياً على جهازك</string>
+    <string name="dashboard_first_run_title">منظم الإيصالات المحلي جاهز</string>
+    <string name="dashboard_first_run_desc">أضف قالب إيصال من صورة مرجعية، ثم اضغط فحص المعرض للعثور على جميع الإيصالات وحساب الوارد والصادر محلياً على جهازك.</string>
+    <string name="dashboard_cashflow_title">الملخص المالي حسب العملة</string>
+    <string name="dashboard_recent_receipts">أحدث الإيصالات</string>
+    <string name="dashboard_caption_confirmed">عملية مؤكدة</string>
+    <string name="dashboard_caption_review">بانتظار المراجعة</string>
+    <string name="dashboard_caption_total">%1$d إجمالي</string>
+    <string name="dashboard_caption_indexed">مفهرس محلياً: %1$d</string>
+
+    <!-- KPI -->
+    <string name="kpi_incoming">إجمالي الوارد</string>
+    <string name="kpi_outgoing">إجمالي الصادر</string>
+    <string name="kpi_net">الصافي</string>
+    <string name="kpi_recognized">إيصالات مؤكدة</string>
+    <string name="kpi_review">تحتاج مراجعة</string>
+    <string name="kpi_duplicates">مشتبه بتكرارها</string>
+    <string name="kpi_templates">القوالب</string>
+    <string name="kpi_indexed">الصور المفهرسة</string>
+
+    <!-- Permissions -->
     <string name="perm_full">صلاحية كاملة للمعرض</string>
     <string name="perm_partial">صلاحية جزئية (صور مختارة فقط)</string>
     <string name="perm_denied">لم يتم منح صلاحية المعرض</string>
+    <string name="perm_screen_subtitle">نموذج صلاحيات بالحد الأدنى وخصوصية محلية بالكامل دون اتصال بالإنترنت.</string>
+    <string name="perm_library_title">الوصول إلى مكتبة الصور</string>
+    <string name="perm_library_desc">يستخدم التطبيق واجهة MediaStore الرسمية لفهرسة صور المعرض المتاحة محلياً دون رفع أي ملف.</string>
+    <string name="perm_notif_title">إشعار تقدم الفحص بالخلفية</string>
+    <string name="perm_notif_desc">يعرض تقدم فحص المعرض وزر الإيقاف عند الخروج من التطبيق أثناء عمل الخدمة بالخلفية.</string>
+    <string name="perm_granted">مسموح</string>
+    <string name="perm_not_granted">غير مسموح</string>
+    <string name="perm_delete_title">صلاحية حذف الوسائط الآمنة</string>
+    <string name="perm_delete_badge">بموافقة النظام</string>
+    <string name="perm_delete_desc">الحذف النهائي يطلب موافقة أندرويد الرسمية دائماً (createDeleteRequest)، مع خيار الإزالة من التطبيق فقط.</string>
+    <string name="perm_offline_title">العمل دون إنترنت (Offline OCR)</string>
+    <string name="perm_offline_badge">بلا إذن إنترنت</string>
+    <string name="perm_offline_desc">لا يحتوي التطبيق على إذن INTERNET. محرك ML Kit المدمج يدعم النصوص اللاتينية محلياً، وقد تتطلب الإيصالات العربية مراجعة يدوية.</string>
 
+    <!-- Direction & Status -->
     <string name="dir_incoming">وارد</string>
     <string name="dir_outgoing">صادر</string>
     <string name="dir_unknown">غير محدد</string>
-
     <string name="status_high">ثقة عالية</string>
     <string name="status_review">يحتاج مراجعة</string>
     <string name="status_unrecognized">غير معروف</string>
+    <string name="status_possible">محتمل</string>
+    <string name="status_confirmed">مؤكد</string>
+    <string name="badge_duplicate">مكرر</string>
 
+    <!-- Date Presets -->
+    <string name="preset_today">اليوم</string>
+    <string name="preset_yesterday">أمس</string>
+    <string name="preset_7_days">7 أيام</string>
+    <string name="preset_30_days">30 يوماً</string>
+    <string name="preset_this_month">هذا الشهر</string>
+    <string name="preset_last_month">الشهر الماضي</string>
+    <string name="preset_this_year">هذه السنة</string>
+
+    <!-- Privacy & Scanning -->
     <string name="privacy_banner">تعمل جميع وظائف فرز محلياً بالكامل بدون إنترنت. لا يتم رفع أي إيصالات أو نصوص OCR إلى أي خادم خارجي، وتُحسب المبالغ بوحدات العملة الصحيحة دون تقريب عشري.</string>
-
     <string name="scan_channel_name">فحص المعرض في الخلفية</string>
     <string name="scan_channel_desc">إشعار تقدم فحص الإيصالات أثناء العمل في الخلفية</string>
     <string name="scan_notif_title">جاري فحص صور الإيصالات…</string>
     <string name="scan_notif_done_title">اكتمل فحص الإيصالات</string>
+    <string name="scan_notif_done_text">مفحوص: %1$d  •  مطابق: %2$d  •  مراجعة: %3$d</string>
+    <string name="scan_banner_progress">جارٍ فحص المعرض · مطابق: %1$d</string>
     <string name="scan_bg_hint">يمكنك الخروج من التطبيق — سيستمر الفحص تلقائياً في الخلفية.</string>
-    <string name="action_stop_scan">إيقاف الفحص</string>
     <string name="scan_no_templates">أضف قالب إيصال واحداً على الأقل قبل بدء الفحص لتسريع التعرف وتجنب فحص الصور غير المرتبطة.</string>
 
-    <string name="action_delete_permanent">حذف نهائي من الجهاز</string>
-    <string name="action_remove_app_only">إزالة من التطبيق فقط</string>
+    <!-- Receipts & Detail Dialog -->
+    <string name="receipts_count_in_view">%1$d إيصال مطابق للفلتر الحالي</string>
+    <string name="receipts_search_hint">بحث بالبنك، المرجع، المرسل، المستفيد…</string>
+    <string name="receipts_suspected_duplicates">إيصالات مشتبه بتكرارها: %1$d</string>
+    <string name="receipts_empty_title">لا توجد إيصالات مطابقة</string>
+    <string name="receipts_empty_desc">جرّب تغيير البحث أو النطاق الزمني.</string>
     <string name="delete_dialog_title">خيارات حذف الصور</string>
+    <string name="delete_dialog_desc">اختر طريقة حذف %1$d إيصال:\n• الحذف النهائي يحذف الصور الأصلية من معرض الجهاز (بموافقة النظام) ومن التطبيق.\n• الإزالة من التطبيق فقط تحفظ الصور الأصلية في المعرض.</string>
+    <string name="delete_no_valid_uris">لم يتم العثور على مسارات صور صالحة للحذف</string>
+    <string name="delete_completed_count">تم حذف %1$d صورة نهائياً من الجهاز</string>
+    <string name="delete_permission_denied">تم رفض صلاحية التخزين — لم يتم حذف أي صور</string>
+    <string name="delete_cancelled">تم إلغاء الحذف النهائي</string>
+    <string name="delete_unable_create_request">تعذر إنشاء طلب الحذف من النظام</string>
+    <string name="delete_failed_generic">فشل حذف الصورة</string>
 
-    <string name="nav_search">بحث شامل</string>
-    <string name="nav_more">المزيد</string>
-    <string name="nav_scan_history">سجل الفحص</string>
-    <string name="nav_permissions">الخصوصية والصلاحيات</string>
-    <string name="nav_add_template">إضافة قالب</string>
-    <string name="nav_overview">نظرة عامة</string>
-    <string name="nav_tools">الأدوات</string>
-    <string name="nav_system">النظام</string>
+    <string name="detail_title">تفاصيل الإيصال والتصحيح</string>
+    <string name="detail_score_summary">الثقة: %1$d%% · بصري %2$d%% · تخطيط %3$d%% · dHash %4$d%% · OCR %5$d%%</string>
+    <string name="detail_why_review">سبب وضع الإيصال للمراجعة:</string>
+    <string name="detail_field_bank">البنك</string>
+    <string name="detail_field_amount">المبلغ</string>
+    <string name="detail_field_currency">العملة</string>
+    <string name="detail_field_date_label">التاريخ (YYYY-MM-DD)</string>
+    <string name="detail_field_time_label">الوقت (HH:mm)</string>
+    <string name="detail_field_reference">المرجع</string>
+    <string name="detail_field_sender">المرسل</string>
+    <string name="detail_field_recipient">المستفيد</string>
+    <string name="detail_raw_ocr">النص الخام (OCR):</string>
+    <string name="detail_audit_trail">سجل التعديلات:</string>
 
-    <string name="common_light">فاتح</string>
-    <string name="common_dark">داكن</string>
-    <string name="common_enabled">مفعل</string>
-    <string name="common_disabled">معطل</string>
-    <string name="common_close">إغلاق</string>
-    <string name="common_all">الكل</string>
-    <string name="common_reset">إعادة تعيين</string>
-    <string name="common_confirm">تأكيد</string>
-    <string name="common_no_data">لا توجد سجلات بعد</string>
-    <string name="kpi_templates">القوالب</string>
-    <string name="kpi_indexed">الصور المفهرسة</string>
+    <!-- Review Reasons -->
+    <string name="reason_arabic_ocr_limited">دقة قراءة النص العربي محدودة محلياً</string>
+    <string name="reason_missing_amount">لم يتم استخراج المبلغ بدقة</string>
+    <string name="reason_missing_currency">العملة غير مذكورة في النص</string>
+    <string name="reason_missing_date">تاريخ المعاملة مفقود</string>
+    <string name="reason_missing_identifier">رقم المرجع أو العملية مفقود</string>
+    <string name="reason_missing_direction">اتجاه المعاملة غير محدد</string>
+    <string name="reason_partial_financial_fields">حقول مالية جزئية — يحتاج تحققاً</string>
+    <string name="reason_low_visual_structure">تخطيط الصورة غير مطابق للإيصالات المعتادة</string>
+    <string name="reason_negative_context_warning">يحتوي على مؤشرات تطبيق غير مالي</string>
+    <string name="reason_chat_like_layout">تخطيط يشبه محادثة أو رسائل</string>
+    <string name="reason_photo_like_texture">مظهر قريب من صورة فوتوغرافية</string>
+
+    <!-- Audit field labels -->
+    <string name="audit_bank_name">البنك</string>
+    <string name="audit_amount">المبلغ</string>
+    <string name="audit_currency">العملة</string>
+    <string name="audit_date">التاريخ</string>
+    <string name="audit_time">الوقت</string>
+    <string name="audit_direction">الاتجاه</string>
+    <string name="audit_reference">المرجع</string>
+    <string name="audit_sender">المرسل</string>
+    <string name="audit_recipient">المستفيد</string>
+    <string name="audit_status">حالة التعرف</string>
+
+    <!-- Duplicate Reasons -->
+    <string name="dup_exact_hash">تطابق تام للصورة</string>
+    <string name="dup_reference_match">تطابق رقم المرجع</string>
+    <string name="dup_amount_date_match">تطابق المبلغ والتاريخ</string>
+    <string name="dup_visual_match">تشابه بصري مرتفع</string>
+
+    <!-- Templates & Add Template -->
+    <string name="templates_subtitle">أدر قوالب الإيصالات المرجعية وعيناتها واضبط حساسية المطابقة لكل قالب.</string>
+    <string name="templates_empty_title">لا توجد قوالب إيصالات بعد</string>
+    <string name="templates_empty_desc">أضف صورة إيصال كقالب مرجعي ليتمكن التطبيق من التعرف على الإيصالات المشابهة في معرضك محلياً.</string>
+    <string name="templates_delete_title">حذف القالب المرجعي</string>
+    <string name="templates_delete_desc">هل تريد حذف قالب \"%1$s\"؟ ستبقى الصور المفهرسة سابقاً في جهازك ولن تتأثر.</string>
+    <string name="templates_match_stats">%1$d إيصال مطابق · %2$d عينة</string>
+    <string name="templates_threshold_label">حساسية المطابقة</string>
+    <string name="add_template_subtitle">اختر صورة أو عدة صور لإيصال مرجعي لتحليل بنيته البصرية واستخدامها في التعرف المحلي.</string>
+    <string name="add_template_name_label">اسم القالب *</string>
+    <string name="add_template_name_hint">مثال: حوالات الراجحي الصادرة</string>
+    <string name="add_template_bank_label">اسم البنك *</string>
+    <string name="add_template_bank_hint">مثال: مصرف الراجحي</string>
+    <string name="add_template_direction_label">اتجاه العملية</string>
+    <string name="add_template_desc_label">وصف (اختياري)</string>
+    <string name="add_template_samples_label">الصور المرجعية</string>
+    <string name="add_template_pick_samples">اختيار صور من المعرض</string>
+    <string name="add_template_add_more_samples">إضافة المزيد (%1$d مختارة)</string>
+    <string name="add_template_replace_samples">استبدال العينات السابقة</string>
+
+    <!-- Reports -->
+    <string name="reports_subtitle">ملخص الوارد والصادر حسب العملة مع التصدير الآمن بتنسيق PDF وCSV وExcel.</string>
+    <string name="reports_empty_title">لا توجد بيانات مالية في هذه الفترة</string>
+    <string name="reports_empty_desc">غيّر النطاق الزمني أو قم بفحص المعرض لإظهار الملخصات والتقارير.</string>
+    <string name="reports_breakdown_title">التفصيل الزمني</string>
+    <string name="reports_daily">يومي</string>
+    <string name="reports_monthly">شهري</string>
+    <string name="reports_yearly">سنوي</string>
+    <string name="reports_export_success">تم إنشاء التقرير: %1$s</string>
+    <string name="reports_export_failed">فشل التصدير: %1$s</string>
+    <string name="reports_period_range">%1$s إلى %2$s</string>
+    <string name="reports_title_doc">فرز - تقرير الإيصالات المالية</string>
+    <string name="reports_doc_summary">الفترة: %1$s  |  المؤكدة: %2$d  |  للمراجعة: %3$d</string>
+    <string name="reports_doc_totals_heading">الإجماليات حسب العملة (وحدات دقيقة بدون تقريب)</string>
+    <string name="reports_doc_continued">تقرير فرز (تابع صفحة %1$d)</string>
+    <string name="reports_col_period">فترة التقرير</string>
+    <string name="reports_col_currency">العملة</string>
+    <string name="reports_col_incoming">إجمالي الوارد</string>
+    <string name="reports_col_outgoing">إجمالي الصادر</string>
+    <string name="reports_col_net">الصافي</string>
+    <string name="reports_col_in_count">عدد الوارد</string>
+    <string name="reports_col_out_count">عدد الصادر</string>
+    <string name="reports_col_date">التاريخ</string>
+    <string name="reports_col_time">الوقت</string>
+    <string name="reports_col_bank">البنك</string>
+    <string name="reports_col_direction">الاتجاه</string>
+    <string name="reports_col_amount">المبلغ</string>
+    <string name="reports_col_reference">المرجع</string>
+    <string name="reports_col_sender">المرسل</string>
+    <string name="reports_col_recipient">المستفيد</string>
+    <string name="reports_col_status">الحالة</string>
+    <string name="reports_col_confirmed">مؤكد</string>
+    <string name="reports_col_duplicate">مستبعد للتكرار</string>
+    <string name="reports_yes">نعم</string>
+    <string name="reports_no">لا</string>
+    <string name="reports_missing">مفقود</string>
+
+    <!-- Search -->
+    <string name="search_subtitle">ابحث في الإيصالات والقوالب والبنوك والمراجع والنص المستخرج معاً.</string>
+    <string name="search_placeholder">ابحث بالبنك، المرجع، المرسل، المستفيد أو نص OCR…</string>
+
+    <!-- Scan History -->
+    <string name="history_subtitle">سجل جلسات الفحص التراكمي واكتشاف المكررات وحالة المطابقة.</string>
+    <string name="history_empty_desc">ستظهر جلسات الفحص هنا بعد تشغيل أول فحص للمعرض.</string>
+    <string name="history_status_completed">مكتمل</string>
+    <string name="history_status_running">جارٍ الفحص</string>
+    <string name="history_status_cancelled">ملغى</string>
+    <string name="history_status_failed">فشل</string>
+    <string name="history_trigger_manual">فحص يدوي</string>
+    <string name="history_trigger_rescan">إعادة فحص شامل</string>
+    <string name="history_stats_row1">%1$s · مفحوص=%2$d · جديد=%3$d · متخطى=%4$d</string>
+    <string name="history_stats_row2">مطابق=%1$d · مراجعة=%2$d · مكرر=%3$d · مفقود=%4$d</string>
+
+    <!-- Settings -->
+    <string name="settings_subtitle">تخصيص اللغة والمظهر وحساسية المطابقة وملفات البنوك وإدارة البيانات المحلية.</string>
     <string name="settings_lang_appearance">اللغة والمظهر</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_theme">المظهر</string>
+    <string name="settings_default_currency">العملة الافتراضية</string>
     <string name="settings_recognition">إعدادات المطابقة</string>
+    <string name="settings_auto_match">حد القبول التلقائي</string>
+    <string name="settings_review_floor">الحد الأدنى للمراجعة اليدوية</string>
+    <string name="settings_ocr_note">تبقى جميع الصور والنصوص داخل جهازك فقط. محرك ML Kit المدمج يدعم النص اللاتيني محلياً؛ قد تتطلب الإيصالات العربية بالكامل مراجعة يدوية.</string>
     <string name="settings_banks">ملفات البنوك المدعومة</string>
     <string name="settings_local_data">إدارة البيانات المحلية</string>
+    <string name="settings_local_stats">%1$d قالب · %2$d صورة مفهرسة · %3$d إيصال محفوظ محلياً</string>
+    <string name="settings_clear_desc">سيتم حذف جميع القوالب والإيصالات وسجل التعديلات المخزنة محلياً في التطبيق فقط.</string>
+    <string name="settings_clear_note">لن يتم حذف صورك الأصلية من معرض الجهاز.</string>
+    <string name="settings_about">حول الإصدار والتحديثات</string>
+    <string name="settings_version_label">رقم الإصدار</string>
+    <string name="settings_package_label">معرّف الحزمة</string>
+    <string name="settings_update_note">تُحفظ جميع الإيصالات والقوالب محلياً وتُحدّث تلقائياً دون فقدان البيانات عند تثبيت إصدار رسمي موقّع بنفس الشهادة.</string>
 </resources>

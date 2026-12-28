@@ -55,6 +55,9 @@ interface TemplateDao {
     @Query("SELECT * FROM receipt_templates WHERE enabled = 1")
     suspend fun getEnabledTemplates(): List<ReceiptTemplateEntity>
 
+    @Query("SELECT * FROM receipt_templates WHERE id = :id LIMIT 1")
+    suspend fun getTemplateById(id: String): ReceiptTemplateEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTemplate(template: ReceiptTemplateEntity)
 

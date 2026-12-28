@@ -1,47 +1,75 @@
-# FARZ (فرز) — Native Android Project
+# FARZ (فرز) — Native Android Application
 
-**Package:** `com.farz.smartorganizer`  
+**Package ID:** `com.farz.smartorganizer` (frozen permanently for seamless in-place updates)  
+**Current Version:** `1.1.0` (`versionCode = 2`)  
 **Language:** Kotlin 2.0.21 + Jetpack Compose (Material 3)  
-**Architecture:** MVVM + Clean Architecture + Hilt + Room + WorkManager + DataStore  
-**Default Locale:** Arabic (`ar`, RTL) with English (`en`, LTR) support  
-**Brand Palette:** Primary `#CA2851`, Secondary `#FF6766`, Accent `#FFB173`, Warm `#FFE3B3`, Pearl White Light / Deep Charcoal Dark
+**Architecture:** MVVM + Hilt + Room (v3) + WorkManager + DataStore  
+**Localization:** Arabic default (`ar`, RTL) + English (`en`, LTR) with live runtime switching (`LocaleHelper` + Android 13+ `locales_config.xml`)  
+**Brand Palette:** Unified with Web Master — Primary `#1D4ED8`, Surface Slate Light / Deep Slate Dark  
+**Privacy:** 100% Offline (NO `INTERNET` permission, NO `MANAGE_EXTERNAL_STORAGE`, `allowBackup="false"`)
+
+---
 
 ## Project Structure
 
-- `gradle/libs.versions.toml` — Pinned, compatible dependency versions (AGP 8.7.3, Compose BOM 2024.12.01, Room 2.6.1, Hilt 2.53.1, WorkManager 2.10.0, ML Kit Text Recognition 16.0.1, Coil 2.7.0).
-- `app/src/main/AndroidManifest.xml` — Least-privilege permissions, `allowBackup="false"`, `BankNotificationListenerService`, `FileProvider`, and `HiltWorkerFactory` startup override.
-- `app/src/main/java/com/farz/smartorganizer/data/local/` — Normalized Room entities (`RecognitionCategory`, `RecognitionTemplate`, `IndexedImage`, `RecognitionResult`, `BankApplication`, `BankingNotification`, `TransactionRecord`, `ScanHistory`, `DeletedItem`, `SavedSearch`, `UserPreferences`), DAOs, `FarzDatabase`, and non-destructive `MIGRATION_1_2`.
-- `app/src/main/java/com/farz/smartorganizer/engine/ImageRecognitionEngine.kt` — Memory-safe downsampling, spatial RGB + mini-HOG embeddings, 64-bit `dHash`, SHA-256 deduplication, and on-device ML Kit OCR.
-- `app/src/main/java/com/farz/smartorganizer/engine/BankingNotificationParser.kt` — Bilingual Arabic/English transaction parser with Eastern Arabic-Indic digit normalization, OTP/PIN/CVV privacy shield, and CSV formula neutralization.
-- `app/src/main/java/com/farz/smartorganizer/worker/MediaScanWorker.kt` — Incremental `MediaStore` scanner via `WorkManager`.
-- `app/src/main/java/com/farz/smartorganizer/service/BankNotificationListenerService.kt` — Explicit opt-in listener storing records strictly locally.
-- `app/src/main/java/com/farz/smartorganizer/ui/` — Material 3 `FarzTheme`, `FarzViewModel`, floating 5-tab bottom bar, and Compose screens.
-- `app/src/test/java/com/farz/smartorganizer/` — JUnit tests for notification parsing, similarity math, and bulk selection.
+- `gradle/libs.versions.toml` — Pinned dependency versions (AGP 8.7.3, Compose BOM 2024.12.01, Room 2.6.1, Hilt 2.53.1, WorkManager 2.10.0, ML Kit Text Recognition 16.0.1, Coil 2.7.0).
+- `app/src/main/AndroidManifest.xml` — Least-privilege media permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VISUAL_USER_SELECTED`, `READ_EXTERNAL_STORAGE` ≤ SDK 32), `android:localeConfig="@xml/locales_config"`, `allowBackup="false"`, `FileProvider`, and `HiltWorkerFactory` startup override.
+- `app/src/main/res/values/strings.xml` — Complete Arabic default string catalog.
+- `app/src/main/res/values-en/strings.xml` — Complete English string catalog (1:1 key & format-arg parity).
+- `app/src/main/res/xml/locales_config.xml` — Android 13+ per-app language selector support (`ar`, `en`).
+- `app/src/main/java/com/farz/smartorganizer/util/LocaleHelper.kt` — Runtime `Configuration` + `LocaleList` + RTL wrapping synced via `SharedPreferences` across Activity, Worker, Export, and Error helpers.
+- `app/src/main/java/com/farz/smartorganizer/data/local/` — Room v3 database (`FarzDatabase`, non-destructive `MIGRATION_1_2` & `MIGRATION_2_3`, no `fallbackToDestructiveMigration()`), entities, and DAOs.
+- `app/src/main/java/com/farz/smartorganizer/engine/` — On-device receipt recognition (`ReceiptOcrExtractor`, `ImageRecognitionEngine`), `MediaDeleteHelper`, and localized `ReportExporter` (UTF-8 BOM CSV, brand-blue RTL PDF, pure-Kotlin RTL OOXML XLSX).
+- `app/src/main/java/com/farz/smartorganizer/worker/ReceiptScanWorker.kt` — Background `WorkManager` gallery scanner with localized progress/completion notifications and stop action.
+- `app/src/main/java/com/farz/smartorganizer/ui/` — Material 3 `FarzTheme`, `FarzViewModel`, unified navigation, `DashboardScreen`, `ReceiptsScreen`, `TemplatesScreen`, `AddTemplateScreen`, `ReportsScreen`, `GlobalSearchScreen`, `ScanHistoryScreen`, `PermissionsScreen`, and `SettingsScreen` (with Default Currency selector & About/Update info card).
+- `app/src/test/java/com/farz/smartorganizer/` — JUnit tests including Bankak/mBOK & Cashi receipt OCR extraction regression tests.
+- `scripts/generate-release-keystore.sh` — Local helper script to create a permanent RSA-4096 PKCS12 signing keystore (never committed to Git).
 
-## Build & Run Instructions (Android Studio / Local Machine)
+---
 
-> Note: This project was authored inside a web-only sandbox container without Java/Gradle/Android SDK, so APKs must be compiled on a machine with Android Studio (JDK 17 + Android SDK 35).
+## Preventing Forced Uninstall on Update (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`)
 
-1. Copy/download the `/android` folder to your local machine.
-2. Open `/android` in **Android Studio Ladybug (2024.2+)** or newer.
-3. Let Gradle sync (ensure JDK 17 and Android SDK Platform 35 are installed).
-4. Run unit tests:
+Android refuses to install an update over an installed app (forcing you to uninstall and lose local data) if **any** of these change:
+1. **Signing certificate (SHA-256)** — Fresh GitHub Actions runners generate a brand-new random `debug.keystore` on every run unless you supply your own permanent keystore via GitHub Secrets.
+2. **Application ID** — `debug` builds use `com.farz.smartorganizer.debug`, while official `release` builds use `com.farz.smartorganizer`.
+3. **Version Code** — Every new build must have a higher `versionCode` than the installed APK.
+
+### One-Time Setup for Permanent Official Releases
+
+1. Generate a permanent keystore **once** on your local machine:
    ```bash
-   ./gradlew testDebugUnitTest
+   bash android/scripts/generate-release-keystore.sh
    ```
-5. Build the Debug APK:
-   ```bash
-   ./gradlew assembleDebug
-   ```
-   Output: `app/build/outputs/apk/debug/app-debug.apk`
-6. Install on a connected device/emulator:
-   ```bash
-   adb install -r app/build/outputs/apk/debug/app-debug.apk
-   ```
-7. For a signed Release APK, configure your own keystore in local `gradle.properties` (never commit keystores or passwords) and run `./gradlew assembleRelease`.
+   Back up `farz-release.jks` and its password safely offline. **Never commit it to Git.**
+2. Encode it to Base64 and save these 4 secrets in **GitHub → Settings → Secrets and variables → Actions**:
+   - `FARZ_KEYSTORE_BASE64`
+   - `FARZ_KEYSTORE_PASSWORD`
+   - `FARZ_KEY_ALIAS`
+   - `FARZ_KEY_PASSWORD`
+3. Trigger **Release FARZ Android APK** via:
+   - Pushing a version tag (e.g., `git tag v1.1.0 && git push origin v1.1.0`), **or**
+   - Running it manually from **Actions → Release FARZ Android APK → Run workflow**.
+4. **Migration note**: Moving once from an old ephemeral debug APK to your first permanently signed official release requires one final clean install. Every official release after that updates directly **in-place** while preserving all local receipts, templates, settings, and history.
+   - When the 4 secrets are configured, `Build FARZ Android APK` also reuses the same certificate for debug builds so consecutive CI debug builds update in-place without uninstalling!
 
-## Privacy Notes
+---
 
-- Core functionality runs 100% offline; no personal images or banking alerts are uploaded externally.
-- `android:allowBackup="false"` and `data_extraction_rules.xml` exclude local banking records from cloud backups.
-- `BankNotificationListenerService` ignores packages not explicitly enabled and drops OTP/PIN/CVV/password alerts before persistence.
+## Local Build & Test Instructions
+
+> Note: This repository was updated in a sandbox without JDK/Gradle/Android SDK. Run compilation and tests via GitHub Actions or Android Studio (JDK 17 + Android SDK Platform 35).
+
+```bash
+cd android
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+./gradlew assembleRelease   # requires FARZ_KEYSTORE_* env vars for signing
+```
+
+---
+
+## Privacy & Security
+
+- Zero network access (`INTERNET` permission is intentionally absent).
+- `android:allowBackup="false"` and `data_extraction_rules.xml` keep local financial records off cloud backups.
+- In-app deletion hides receipts strictly inside FARZ unless the user explicitly invokes Android's system `MediaStore` delete confirmation dialog.
+- Cached report exports older than 24 hours are automatically pruned from `cacheDir/exports/`.

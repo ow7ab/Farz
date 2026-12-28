@@ -422,14 +422,21 @@ class ReceiptScanWorker @AssistedInject constructor(
         }
     }
 
+    private fun localizedCtx(): Context =
+        com.farz.smartorganizer.util.LocaleHelper.localizedContext(
+            applicationContext,
+            com.farz.smartorganizer.util.LocaleHelper.getSavedLanguage(applicationContext)
+        )
+
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val lctx = localizedCtx()
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                applicationContext.getString(R.string.scan_channel_name),
+                lctx.getString(R.string.scan_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = applicationContext.getString(R.string.scan_channel_desc)
+                description = lctx.getString(R.string.scan_channel_desc)
                 setShowBadge(false)
             }
             notificationManager.createNotificationChannel(channel)
@@ -437,6 +444,7 @@ class ReceiptScanWorker @AssistedInject constructor(
     }
 
     private fun buildProgressNotification(scanned: Int, total: Int, matched: Int): android.app.Notification {
+        val lctx = localizedCtx()
         val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -456,7 +464,7 @@ class ReceiptScanWorker @AssistedInject constructor(
 
         return NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle(applicationContext.getString(R.string.scan_notif_title))
+            .setContentTitle(lctx.getString(R.string.scan_notif_title))
             .setContentText(contentText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -465,7 +473,7 @@ class ReceiptScanWorker @AssistedInject constructor(
             .setContentIntent(openPending)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                applicationContext.getString(R.string.action_stop_scan),
+                lctx.getString(R.string.action_stop_scan),
                 cancelPending
             )
             .build()
@@ -482,6 +490,7 @@ class ReceiptScanWorker @AssistedInject constructor(
 
     private fun showCompletionNotification(scanned: Int, matched: Int, review: Int) {
         runCatching {
+            val lctx = localizedCtx()
             val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -493,8 +502,8 @@ class ReceiptScanWorker @AssistedInject constructor(
             )
             val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(applicationContext.getString(R.string.scan_notif_done_title))
-                .setContentText("scanned: $scanned  •  matched: $matched  •  review: $review")
+                .setContentTitle(lctx.getString(R.string.scan_notif_done_title))
+                .setContentText(lctx.getString(R.string.scan_notif_done_text, scanned, matched, review))
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(openPending)

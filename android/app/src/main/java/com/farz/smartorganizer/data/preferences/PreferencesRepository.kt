@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.farz.smartorganizer.util.LocaleHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -16,11 +17,11 @@ import javax.inject.Singleton
 private val Context.farzDataStore by preferencesDataStore(name = "farz_receipt_preferences")
 
 data class FarzSettings(
-    val language: String = "ar",
+    val language: String = LocaleHelper.LANG_AR,
     val darkMode: Boolean = false,
     val defaultThreshold: Float = 0.70f,
     val reviewFloor: Float = 0.50f,
-    val defaultCurrency: String = "SAR",
+    val defaultCurrency: String = "SDG",
     val lastScanTimestamp: Long = 0L
 )
 
@@ -39,17 +40,19 @@ class PreferencesRepository @Inject constructor(
 
     val settingsFlow: Flow<FarzSettings> = context.farzDataStore.data.map { prefs ->
         FarzSettings(
-            language = prefs[Keys.LANGUAGE] ?: "ar",
+            language = LocaleHelper.normalizeLanguage(prefs[Keys.LANGUAGE] ?: LocaleHelper.getSavedLanguage(context)),
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             defaultThreshold = prefs[Keys.DEFAULT_THRESHOLD] ?: 0.70f,
             reviewFloor = prefs[Keys.REVIEW_FLOOR] ?: 0.50f,
-            defaultCurrency = prefs[Keys.DEFAULT_CURRENCY] ?: "SAR",
+            defaultCurrency = prefs[Keys.DEFAULT_CURRENCY] ?: "SDG",
             lastScanTimestamp = prefs[Keys.LAST_SCAN_TS] ?: 0L
         )
     }
 
     suspend fun setLanguage(lang: String) {
-        context.farzDataStore.edit { it[Keys.LANGUAGE] = lang }
+        val normalized = LocaleHelper.normalizeLanguage(lang)
+        LocaleHelper.saveLanguage(context, normalized)
+        context.farzDataStore.edit { it[Keys.LANGUAGE] = normalized }
     }
 
     suspend fun setDarkMode(enabled: Boolean) {
