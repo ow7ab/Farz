@@ -269,6 +269,47 @@ class FarzViewModel @Inject constructor(
         }
     }
 
+    fun updateTemplateThreshold(template: ReceiptTemplateEntity, threshold: Float) {
+        viewModelScope.launch(Dispatchers.IO) {
+            templateDao.upsertTemplate(
+                template.copy(
+                    sensitivityThreshold = threshold.coerceIn(0.50f, 0.92f),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun addSamplesToTemplate(templateId: String, sampleUris: List<Uri>) {
+        if (sampleUris.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            for (uri in sampleUris) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                val features = recognitionEngine.extractFeatures(uri) ?: continue
+                templateDao.upsertSample(
+                    ReceiptSampleEntity(
+                        id = UUID.randomUUID().toString(),
+                        templateId = templateId,
+                        uriString = uri.toString(),
+                        displayName = "sample_${System.currentTimeMillis()}",
+                        contentHash = features.contentHash,
+                        dHash = features.dHash,
+                        embeddingBlob = ReceiptRecognitionEngine.encodeVector(features.embedding),
+                        layoutSignature = features.layoutSignature,
+                        ocrText = features.ocrText,
+                        width = features.width,
+                        height = features.height
+                    )
+                )
+            }
+        }
+    }
+
     fun observeCorrections(transactionId: String): Flow<List<TransactionCorrectionEntity>> =
         transactionDao.observeCorrectionsFor(transactionId)
 

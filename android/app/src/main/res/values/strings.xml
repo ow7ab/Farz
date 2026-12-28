@@ -56,4 +56,29 @@
     <string name="action_delete_permanent">حذف نهائي من الجهاز</string>
     <string name="action_remove_app_only">إزالة من التطبيق فقط</string>
     <string name="delete_dialog_title">خيارات حذف الصور</string>
+
+    <string name="nav_search">بحث شامل</string>
+    <string name="nav_more">المزيد</string>
+    <string name="nav_scan_history">سجل الفحص</string>
+    <string name="nav_permissions">الخصوصية والصلاحيات</string>
+    <string name="nav_add_template">إضافة قالب</string>
+    <string name="nav_overview">نظرة عامة</string>
+    <string name="nav_tools">الأدوات</string>
+    <string name="nav_system">النظام</string>
+
+    <string name="common_light">فاتح</string>
+    <string name="common_dark">داكن</string>
+    <string name="common_enabled">مفعل</string>
+    <string name="common_disabled">معطل</string>
+    <string name="common_close">إغلاق</string>
+    <string name="common_all">الكل</string>
+    <string name="common_reset">إعادة تعيين</string>
+    <string name="common_confirm">تأكيد</string>
+    <string name="common_no_data">لا توجد سجلات بعد</string>
+    <string name="kpi_templates">القوالب</string>
+    <string name="kpi_indexed">الصور المفهرسة</string>
+    <string name="settings_lang_appearance">اللغة والمظهر</string>
+    <string name="settings_recognition">إعدادات المطابقة</string>
+    <string name="settings_banks">ملفات البنوك المدعومة</string>
+    <string name="settings_local_data">إدارة البيانات المحلية</string>
 </resources>

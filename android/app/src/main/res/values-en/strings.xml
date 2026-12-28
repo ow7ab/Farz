@@ -55,4 +55,29 @@
     <string name="action_delete_permanent">Delete Permanently from Device</string>
     <string name="action_remove_app_only">Remove from App Only</string>
     <string name="delete_dialog_title">Photo Deletion Options</string>
+
+    <string name="nav_search">Search</string>
+    <string name="nav_more">More</string>
+    <string name="nav_scan_history">Scan History</string>
+    <string name="nav_permissions">Privacy &amp; Access</string>
+    <string name="nav_add_template">Add Template</string>
+    <string name="nav_overview">Overview</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_system">System</string>
+
+    <string name="common_light">Light</string>
+    <string name="common_dark">Dark</string>
+    <string name="common_enabled">Enabled</string>
+    <string name="common_disabled">Disabled</string>
+    <string name="common_close">Close</string>
+    <string name="common_all">All</string>
+    <string name="common_reset">Reset</string>
+    <string name="common_confirm">Confirm</string>
+    <string name="common_no_data">No records yet</string>
+    <string name="kpi_templates">Templates</string>
+    <string name="kpi_indexed">Indexed Images</string>
+    <string name="settings_lang_appearance">Language &amp; Appearance</string>
+    <string name="settings_recognition">Recognition Thresholds</string>
+    <string name="settings_banks">Supported Bank Profiles</string>
+    <string name="settings_local_data">Local Data Management</string>
 </resources>

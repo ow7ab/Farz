@@ -3,21 +3,22 @@ package com.farz.smartorganizer.ui
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,30 +36,49 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.farz.smartorganizer.R
 import com.farz.smartorganizer.data.local.dao.ReceiptArchiveRow
 import com.farz.smartorganizer.data.local.entity.*
 import com.farz.smartorganizer.engine.*
+import com.farz.smartorganizer.ui.components.*
+import com.farz.smartorganizer.ui.screens.*
+import com.farz.smartorganizer.ui.theme.FarzMonoStyle
+import com.farz.smartorganizer.ui.theme.FarzTheme
+import com.farz.smartorganizer.ui.theme.FarzTokens
 import java.util.Locale
 
-private enum class FarzTab(val labelRes: Int, val icon: ImageVector) {
-    DASHBOARD(R.string.nav_dashboard, Icons.Rounded.Dashboard),
-    RECEIPTS(R.string.nav_receipts, Icons.Rounded.ReceiptLong),
-    TEMPLATES(R.string.nav_templates, Icons.Rounded.Style),
-    REPORTS(R.string.nav_reports, Icons.Rounded.Assessment),
-    SETTINGS(R.string.nav_settings, Icons.Rounded.Settings)
+private enum class FarzScreen(val id: String, val labelRes: Int, val icon: ImageVector) {
+    DASHBOARD("dashboard", R.string.nav_dashboard, Icons.Rounded.Home),
+    RECEIPTS("receipts", R.string.nav_receipts, Icons.Rounded.ReceiptLong),
+    TEMPLATES("templates", R.string.nav_templates, Icons.Rounded.Style),
+    ADD_TEMPLATE("add_template", R.string.nav_add_template, Icons.Rounded.Add),
+    REPORTS("reports", R.string.nav_reports, Icons.Rounded.Assessment),
+    SEARCH("search", R.string.nav_search, Icons.Rounded.Search),
+    SCAN_HISTORY("scan_history", R.string.nav_scan_history, Icons.Rounded.History),
+    PERMISSIONS("permissions", R.string.nav_permissions, Icons.Rounded.Shield),
+    SETTINGS("settings", R.string.nav_settings, Icons.Rounded.Settings)
 }
 
 @Composable
 fun FarzApp(viewModel: FarzViewModel) {
-    var activeTab by remember { mutableStateOf(FarzTab.DASHBOARD) }
+    var activeScreen by remember { mutableStateOf(FarzScreen.DASHBOARD) }
+    var editingTemplate by remember { mutableStateOf<ReceiptTemplateEntity?>(null) }
+    var moreOpen by remember { mutableStateOf(false) }
+
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val accessState by viewModel.accessState.collectAsStateWithLifecycle()
+    val scan by viewModel.scanProgress.collectAsStateWithLifecycle()
+    val analytics by viewModel.analytics.collectAsStateWithLifecycle()
+    val pendingDuplicates by viewModel.pendingDuplicateCount.collectAsStateWithLifecycle()
     val deleteConsentSender by viewModel.deleteConsentSender.collectAsStateWithLifecycle()
     val needsLegacyWrite by viewModel.needsLegacyWritePermission.collectAsStateWithLifecycle()
     val isArabic = settings.language == "ar"
+    val c = FarzTheme.colors
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -69,7 +89,7 @@ fun FarzApp(viewModel: FarzViewModel) {
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
-        // Scan runs regardless; granting POST_NOTIFICATIONS displays the background progress notification
+        // Scan runs regardless; granting POST_NOTIFICATIONS displays foreground progress notification
     }
 
     val deleteIntentSenderLauncher = rememberLauncherForActivityResult(
@@ -117,91 +137,177 @@ fun FarzApp(viewModel: FarzViewModel) {
         viewModel.refreshAccessState()
     }
 
+    val navigateTo: (FarzScreen) -> Unit = { screen ->
+        if (screen != FarzScreen.ADD_TEMPLATE) {
+            editingTemplate = null
+        }
+        activeScreen = screen
+        moreOpen = false
+    }
+
+    val openAddTemplate: () -> Unit = {
+        editingTemplate = null
+        activeScreen = FarzScreen.ADD_TEMPLATE
+    }
+
+    val openEditTemplate: (ReceiptTemplateEntity) -> Unit = { tpl ->
+        editingTemplate = tpl
+        activeScreen = FarzScreen.ADD_TEMPLATE
+    }
+
+    val primaryTabs = listOf(
+        FarzNavEntry(
+            id = FarzScreen.DASHBOARD.id,
+            label = stringResource(FarzScreen.DASHBOARD.labelRes),
+            icon = FarzScreen.DASHBOARD.icon
+        ),
+        FarzNavEntry(
+            id = FarzScreen.RECEIPTS.id,
+            label = stringResource(FarzScreen.RECEIPTS.labelRes),
+            icon = FarzScreen.RECEIPTS.icon,
+            badgeCount = analytics.requiresReviewCount + pendingDuplicates
+        ),
+        FarzNavEntry(
+            id = FarzScreen.TEMPLATES.id,
+            label = stringResource(FarzScreen.TEMPLATES.labelRes),
+            icon = FarzScreen.TEMPLATES.icon
+        ),
+        FarzNavEntry(
+            id = FarzScreen.SEARCH.id,
+            label = stringResource(FarzScreen.SEARCH.labelRes),
+            icon = FarzScreen.SEARCH.icon
+        )
+    )
+
+    val allMoreItems = listOf(
+        FarzNavEntry(FarzScreen.DASHBOARD.id, stringResource(FarzScreen.DASHBOARD.labelRes), FarzScreen.DASHBOARD.icon),
+        FarzNavEntry(
+            FarzScreen.RECEIPTS.id,
+            stringResource(FarzScreen.RECEIPTS.labelRes),
+            FarzScreen.RECEIPTS.icon,
+            badgeCount = analytics.requiresReviewCount
+        ),
+        FarzNavEntry(FarzScreen.TEMPLATES.id, stringResource(FarzScreen.TEMPLATES.labelRes), FarzScreen.TEMPLATES.icon),
+        FarzNavEntry(FarzScreen.ADD_TEMPLATE.id, stringResource(FarzScreen.ADD_TEMPLATE.labelRes), FarzScreen.ADD_TEMPLATE.icon),
+        FarzNavEntry(FarzScreen.REPORTS.id, stringResource(FarzScreen.REPORTS.labelRes), FarzScreen.REPORTS.icon),
+        FarzNavEntry(FarzScreen.SEARCH.id, stringResource(FarzScreen.SEARCH.labelRes), FarzScreen.SEARCH.icon),
+        FarzNavEntry(FarzScreen.SCAN_HISTORY.id, stringResource(FarzScreen.SCAN_HISTORY.labelRes), FarzScreen.SCAN_HISTORY.icon),
+        FarzNavEntry(FarzScreen.PERMISSIONS.id, stringResource(FarzScreen.PERMISSIONS.labelRes), FarzScreen.PERMISSIONS.icon),
+        FarzNavEntry(FarzScreen.SETTINGS.id, stringResource(FarzScreen.SETTINGS.labelRes), FarzScreen.SETTINGS.icon)
+    )
+
+    val isMoreRouteActive = activeScreen in setOf(
+        FarzScreen.ADD_TEMPLATE,
+        FarzScreen.REPORTS,
+        FarzScreen.SCAN_HISTORY,
+        FarzScreen.PERMISSIONS,
+        FarzScreen.SETTINGS
+    )
+
+    if (moreOpen) {
+        FarzMoreBottomSheet(
+            title = stringResource(R.string.nav_more),
+            items = allMoreItems,
+            activeId = activeScreen.id,
+            onSelect = { id ->
+                val target = FarzScreen.entries.firstOrNull { it.id == id } ?: FarzScreen.DASHBOARD
+                if (target == FarzScreen.ADD_TEMPLATE) openAddTemplate() else navigateTo(target)
+            },
+            onDismiss = { moreOpen = false }
+        )
+    }
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    tonalElevation = 6.dp,
-                    shadowElevation = 10.dp,
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FarzTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            Surface(
-                                onClick = { activeTab = tab },
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(56.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 2.dp, vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = stringResource(tab.labelRes),
-                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = stringResource(tab.labelRes),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
+        containerColor = c.background,
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                FarzTopBar(
+                    brandName = stringResource(R.string.app_brand),
+                    isArabic = isArabic,
+                    isDark = settings.darkMode,
+                    onBrandClick = { navigateTo(FarzScreen.DASHBOARD) },
+                    onToggleLanguage = { viewModel.setLanguage(if (isArabic) "en" else "ar") },
+                    onToggleTheme = { viewModel.setDarkMode(!settings.darkMode) }
+                )
+                if (scan.running) {
+                    FarzScanProgressBanner(
+                        scanned = scan.scanned,
+                        total = scan.total,
+                        matched = scan.matched,
+                        isArabic = isArabic,
+                        onStop = { viewModel.cancelScan() }
+                    )
                 }
             }
+        },
+        bottomBar = {
+            FarzBottomNavBar(
+                tabs = primaryTabs,
+                activeId = activeScreen.id,
+                moreActive = moreOpen || isMoreRouteActive,
+                moreLabel = stringResource(R.string.nav_more),
+                onSelect = { id ->
+                    val target = FarzScreen.entries.firstOrNull { it.id == id } ?: FarzScreen.DASHBOARD
+                    navigateTo(target)
+                },
+                onOpenMore = { moreOpen = true }
+            )
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when (activeTab) {
-                FarzTab.DASHBOARD -> DashboardScreen(
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(c.background)
+                .padding(padding)
+        ) {
+            when (activeScreen) {
+                FarzScreen.DASHBOARD -> DashboardScreen(
                     viewModel = viewModel,
                     accessState = accessState,
                     isArabic = isArabic,
                     onRequestPermission = requestGalleryPermission,
                     onStartScan = startScanWithNotificationPrompt,
-                    onNavigate = { activeTab = it }
+                    onNavigate = navigateTo,
+                    onAddTemplate = openAddTemplate,
+                    onEditTemplate = openEditTemplate
                 )
-                FarzTab.RECEIPTS -> ReceiptsScreen(
+                FarzScreen.RECEIPTS -> ReceiptsScreen(
                     viewModel = viewModel,
                     isArabic = isArabic
                 )
-                FarzTab.TEMPLATES -> TemplatesScreen(
+                FarzScreen.TEMPLATES -> TemplatesScreen(
                     viewModel = viewModel,
-                    isArabic = isArabic
+                    isArabic = isArabic,
+                    onAddTemplate = openAddTemplate,
+                    onEditTemplate = openEditTemplate
                 )
-                FarzTab.REPORTS -> ReportsScreen(
+                FarzScreen.ADD_TEMPLATE -> AddTemplateScreen(
+                    existing = editingTemplate,
                     viewModel = viewModel,
-                    isArabic = isArabic
+                    isArabic = isArabic,
+                    onDone = { navigateTo(FarzScreen.TEMPLATES) }
                 )
-                FarzTab.SETTINGS -> SettingsScreen(
+                FarzScreen.REPORTS -> ReportsScreen(
+                    viewModel = viewModel,
+                    isArabic = isArabic,
+                    onOpenScanHistory = { navigateTo(FarzScreen.SCAN_HISTORY) }
+                )
+                FarzScreen.SEARCH -> GlobalSearchScreen(
+                    viewModel = viewModel,
+                    isArabic = isArabic,
+                    onEditTemplate = openEditTemplate
+                )
+                FarzScreen.SCAN_HISTORY -> ScanHistoryScreen(
+                    viewModel = viewModel,
+                    isArabic = isArabic,
+                    onStartScan = startScanWithNotificationPrompt
+                )
+                FarzScreen.PERMISSIONS -> PermissionsScreen(
+                    accessState = accessState,
+                    isArabic = isArabic,
+                    onRequestPermission = requestGalleryPermission
+                )
+                FarzScreen.SETTINGS -> SettingsScreen(
                     viewModel = viewModel,
                     accessState = accessState,
                     isArabic = isArabic,
@@ -220,352 +326,20 @@ private fun DashboardScreen(
     isArabic: Boolean,
     onRequestPermission: () -> Unit,
     onStartScan: (Boolean) -> Unit,
-    onNavigate: (FarzTab) -> Unit
+    onNavigate: (FarzScreen) -> Unit,
+    onAddTemplate: () -> Unit,
+    onEditTemplate: (ReceiptTemplateEntity) -> Unit
 ) {
+    val c = FarzTheme.colors
     val analytics by viewModel.analytics.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val scan by viewModel.scanProgress.collectAsStateWithLifecycle()
     val pendingDuplicates by viewModel.pendingDuplicateCount.collectAsStateWithLifecycle()
     val indexedCount by viewModel.indexedCount.collectAsStateWithLifecycle()
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text(
-                text = stringResource(R.string.app_brand),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = stringResource(R.string.dashboard_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (accessState != GalleryAccessState.FULL_ACCESS) {
-            item {
-                PermissionBanner(accessState, onRequestPermission)
-            }
-        }
-
-        item {
-            DatePresetRow(
-                selected = filter.preset,
-                isArabic = isArabic,
-                onSelect = { viewModel.setPreset(it) }
-            )
-        }
-
-        if (scan.running) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (isArabic) "جاري فحص المعرض: ${scan.scanned} / ${scan.total} (مطابق: ${scan.matched})"
-                                else "Scanning gallery: ${scan.scanned} / ${scan.total} (matched: ${scan.matched})",
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { viewModel.cancelScan() }) {
-                                Text(stringResource(R.string.action_stop_scan), color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                        if (scan.total > 0) {
-                            LinearProgressIndicator(
-                                progress = { (scan.scanned.toFloat() / scan.total).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                        Text(
-                            text = stringResource(R.string.scan_bg_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else if (scan.lastError == "no_templates") {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.scan_no_templates),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        TextButton(onClick = { onNavigate(FarzTab.TEMPLATES) }) {
-                            Text(stringResource(R.string.nav_templates))
-                        }
-                    }
-                }
-            }
-        }
-
-        if (analytics.currencySummaries.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (isArabic) "لا توجد إيصالات مؤكدة في هذه الفترة" else "No confirmed receipts in this period",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            if (isArabic) "ابدأ بإضافة قالب إيصال ثم اضغط فحص المعرض لاستخراج الإيصالات وحساب الوارد والصادر بدقة."
-                            else "Start by adding a receipt template, then scan your gallery to detect receipts and calculate totals.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else {
-            items(analytics.currencySummaries, key = { it.currency }) { summary ->
-                CurrencySummaryCard(summary, isArabic)
-            }
-        }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CompactStatCard(
-                    label = stringResource(R.string.kpi_recognized),
-                    value = analytics.confirmedReceiptCount.toString(),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.HIGH_CONFIDENCE) }
-                        onNavigate(FarzTab.RECEIPTS)
-                    }
-                )
-                CompactStatCard(
-                    label = stringResource(R.string.kpi_review),
-                    value = analytics.requiresReviewCount.toString(),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.REQUIRES_REVIEW) }
-                        onNavigate(FarzTab.RECEIPTS)
-                    }
-                )
-                CompactStatCard(
-                    label = stringResource(R.string.kpi_duplicates),
-                    value = pendingDuplicates.toString(),
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate(FarzTab.RECEIPTS) }
-                )
-            }
-        }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        if (accessState == GalleryAccessState.DENIED) onRequestPermission()
-                        else onStartScan(false)
-                    },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(stringResource(R.string.action_scan_gallery), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = { onNavigate(FarzTab.TEMPLATES) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(stringResource(R.string.action_add_template), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-
-        item {
-            Text(
-                if (isArabic) "الصور المفهرسة محلياً: $indexedCount" else "Locally indexed images: $indexedCount",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = stringResource(R.string.privacy_banner),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(14.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CurrencySummaryCard(summary: CurrencySummary, isArabic: Boolean) {
-    val totalFlow = (summary.incomingMinor + summary.outgoingMinor).coerceAtLeast(1L)
-    val inRatio = summary.incomingMinor.toFloat() / totalFlow.toFloat()
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(summary.currency, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.kpi_incoming), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        MoneyUtils.formatMinor(summary.incomingMinor, summary.decimals, summary.currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF15803D)
-                    )
-                    Text("${summary.incomingCount} ${if (isArabic) "عملية" else "tx"}", style = MaterialTheme.typography.labelSmall)
-                }
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(stringResource(R.string.kpi_outgoing), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        MoneyUtils.formatMinor(summary.outgoingMinor, summary.decimals, summary.currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB91C1C)
-                    )
-                    Text("${summary.outgoingCount} ${if (isArabic) "عملية" else "tx"}", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            // Minimal incoming/outgoing ratio bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFFB91C1C))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(inRatio.coerceIn(0f, 1f))
-                        .background(Color(0xFF15803D))
-                )
-            }
-            HorizontalDivider()
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.kpi_net), style = MaterialTheme.typography.labelLarge)
-                Text(
-                    MoneyUtils.formatMinor(summary.netMinor, summary.decimals, summary.currency),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (summary.netMinor >= 0L) Color(0xFF15803D) else Color(0xFFB91C1C)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactStatCard(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun PermissionBanner(accessState: GalleryAccessState, onRequest: () -> Unit) {
-    val labelRes = when (accessState) {
-        GalleryAccessState.FULL_ACCESS -> R.string.perm_full
-        GalleryAccessState.PARTIAL_ACCESS -> R.string.perm_partial
-        GalleryAccessState.DENIED -> R.string.perm_denied
-    }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(stringResource(labelRes), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(end = 8.dp))
-            TextButton(onClick = onRequest) {
-                Text(stringResource(R.string.action_grant_full_access))
-            }
-        }
-    }
-}
-
-@Composable
-private fun DatePresetRow(selected: DateRangePreset, isArabic: Boolean, onSelect: (DateRangePreset) -> Unit) {
-    val labels = listOf(
-        DateRangePreset.TODAY to if (isArabic) "اليوم" else "Today",
-        DateRangePreset.YESTERDAY to if (isArabic) "أمس" else "Yesterday",
-        DateRangePreset.LAST_7_DAYS to if (isArabic) "7 أيام" else "7 Days",
-        DateRangePreset.LAST_30_DAYS to if (isArabic) "30 يوماً" else "30 Days",
-        DateRangePreset.THIS_MONTH to if (isArabic) "هذا الشهر" else "This Month",
-        DateRangePreset.LAST_MONTH to if (isArabic) "الشهر الماضي" else "Last Month",
-        DateRangePreset.THIS_YEAR to if (isArabic) "هذه السنة" else "This Year",
-        DateRangePreset.ALL to if (isArabic) "الكل" else "All"
-    )
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(labels) { (preset, label) ->
-            FilterChip(
-                selected = selected == preset,
-                onClick = { onSelect(preset) },
-                label = { Text(label, maxLines = 1) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
-    val groups by viewModel.chronologicalGroups.collectAsStateWithLifecycle()
-    val filteredRows by viewModel.filteredRows.collectAsStateWithLifecycle()
-    val filter by viewModel.filter.collectAsStateWithLifecycle()
-    val selectedIds by viewModel.selection.selectedIds.collectAsStateWithLifecycle()
-    val duplicates by viewModel.duplicateCandidates.collectAsStateWithLifecycle()
-    val deleteMessage by viewModel.deleteMessage.collectAsStateWithLifecycle()
-    val pendingDuplicates = duplicates.filter { it.resolution == DuplicateResolution.PENDING }
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val archiveRows by viewModel.archiveRows.collectAsStateWithLifecycle()
 
     var activeDetailRow by remember { mutableStateOf<ReceiptArchiveRow?>(null) }
-    var showArchiveConfirm by remember { mutableStateOf(false) }
 
     if (activeDetailRow != null) {
         ReceiptDetailDialog(
@@ -576,174 +350,864 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
         )
     }
 
-    if (showArchiveConfirm) {
-        AlertDialog(
-            onDismissRequest = { showArchiveConfirm = false },
-            title = { Text(stringResource(R.string.delete_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (isArabic) "اختر طريقة حذف ${selectedIds.size} إيصال:\n• الحذف النهائي يحذف الصور الأصلية من معرض الجهاز نهائياً (بموافقة النظام) ومن التطبيق.\n• الإزالة من التطبيق فقط تحفظ الصور الأصلية في المعرض."
-                        else "Choose how to remove ${selectedIds.size} receipt(s):\n• Permanent Delete removes the original photos from your device gallery (via system confirmation) and from FARZ.\n• Remove from App Only keeps original photos untouched in your gallery."
-                    )
-                    Button(
-                        onClick = {
-                            viewModel.requestPermanentDeleteSelected()
-                            showArchiveConfirm = false
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.action_delete_permanent))
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.bulkArchiveSelected()
-                            showArchiveConfirm = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.action_remove_app_only))
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showArchiveConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        )
-    }
+    val isEmptyFirstRun = templates.isEmpty() && archiveRows.isEmpty()
+    val activeTemplateCount = templates.count { it.enabled }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        if (deleteMessage != null) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-            ) {
+    LazyColumn(
+        contentPadding = PaddingValues(FarzTokens.ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Web-master Header Row + CTA actions
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.nav_dashboard),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = c.textPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.dashboard_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.textMuted
+                    )
+                }
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(deleteMessage!!, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { viewModel.clearDeleteMessage() }) {
-                        Text(if (isArabic) "إغلاق" else "OK")
+                    FarzSecondaryButton(
+                        text = stringResource(R.string.action_scan_gallery),
+                        icon = Icons.Rounded.Upload,
+                        onClick = {
+                            if (accessState == GalleryAccessState.DENIED) onRequestPermission()
+                            else onStartScan(false)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FarzPrimaryButton(
+                        text = stringResource(R.string.nav_add_template),
+                        icon = Icons.Rounded.Add,
+                        onClick = onAddTemplate,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        if (accessState != GalleryAccessState.FULL_ACCESS) {
+            item {
+                PermissionBanner(accessState, onRequestPermission)
+            }
+        }
+
+        if (!scan.running && scan.lastError == "no_templates") {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(FarzTokens.TileRadius),
+                    color = c.warningBg,
+                    border = BorderStroke(1.dp, c.warningBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = c.warningText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.scan_no_templates),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.warningText
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.nav_add_template),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onAddTemplate)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
         }
+
+        // Web-master First-Run Empty Card
+        if (isEmptyFirstRun) {
+            item {
+                FarzCard(padding = 20.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (isArabic) "منظم الإيصالات المحلي جاهز" else "Your local receipt organizer is ready",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.textPrimary
+                        )
+                        Text(
+                            text = if (isArabic) {
+                                "أضف قالب إيصال من صورة مرجعية، ثم اضغط فحص المعرض للعثور على جميع الإيصالات وحساب الوارد والصادر محلياً على جهازك."
+                            } else {
+                                "Create a receipt template from a sample photo, then scan your gallery to detect receipts and compute exact incoming and outgoing totals offline."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FarzPrimaryButton(
+                                text = stringResource(R.string.action_add_template),
+                                onClick = onAddTemplate
+                            )
+                            FarzSecondaryButton(
+                                text = stringResource(R.string.nav_permissions),
+                                onClick = { onNavigate(FarzScreen.PERMISSIONS) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Date filter strip
+        item {
+            DatePresetRow(
+                selected = filter.preset,
+                isArabic = isArabic,
+                onSelect = { viewModel.setPreset(it) }
+            )
+        }
+
+        // Web-master 2x2 KPI Grid
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FarzKpiCard(
+                        label = stringResource(R.string.kpi_recognized),
+                        value = analytics.confirmedReceiptCount.toString(),
+                        icon = Icons.Rounded.CheckCircle,
+                        modifier = Modifier.weight(1f),
+                        caption = if (isArabic) "عملية مؤكدة" else "Confirmed",
+                        onClick = {
+                            viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.HIGH_CONFIDENCE) }
+                            onNavigate(FarzScreen.RECEIPTS)
+                        }
+                    )
+                    FarzKpiCard(
+                        label = stringResource(R.string.kpi_review),
+                        value = analytics.requiresReviewCount.toString(),
+                        icon = Icons.Rounded.Warning,
+                        valueColor = if (analytics.requiresReviewCount > 0) c.warningText else c.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        caption = if (isArabic) "بانتظار المراجعة" else "Needs review",
+                        onClick = {
+                            viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.REQUIRES_REVIEW) }
+                            onNavigate(FarzScreen.RECEIPTS)
+                        }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FarzKpiCard(
+                        label = stringResource(R.string.kpi_templates),
+                        value = activeTemplateCount.toString(),
+                        icon = Icons.Rounded.Style,
+                        modifier = Modifier.weight(1f),
+                        caption = "${templates.size} ${if (isArabic) "إجمالي" else "total"}",
+                        onClick = { onNavigate(FarzScreen.TEMPLATES) }
+                    )
+                    FarzKpiCard(
+                        label = if (pendingDuplicates > 0) stringResource(R.string.kpi_duplicates) else stringResource(R.string.kpi_indexed),
+                        value = if (pendingDuplicates > 0) pendingDuplicates.toString() else indexedCount.toString(),
+                        icon = if (pendingDuplicates > 0) Icons.Rounded.FilterList else Icons.Rounded.Image,
+                        valueColor = if (pendingDuplicates > 0) c.dangerText else c.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        caption = if (isArabic) "مفهرس محلياً: $indexedCount" else "Indexed: $indexedCount",
+                        onClick = { onNavigate(FarzScreen.RECEIPTS) }
+                    )
+                }
+            }
+        }
+
+        // Currency Summaries (multi-currency exact Long minor units)
+        if (analytics.currencySummaries.isNotEmpty()) {
+            item {
+                FarzSectionHeader(
+                    title = if (isArabic) "الملخص المالي حسب العملة" else "Cashflow by Currency",
+                    actionLabel = stringResource(R.string.nav_reports),
+                    onAction = { onNavigate(FarzScreen.REPORTS) }
+                )
+            }
+            items(analytics.currencySummaries, key = { it.currency }) { summary ->
+                CurrencySummaryCard(summary, isArabic)
+            }
+        }
+
+        // Web-master Quick Templates divided list card
+        if (templates.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FarzSectionHeader(
+                        title = stringResource(R.string.nav_templates),
+                        actionLabel = if (isArabic) "عرض الكل" else "Manage",
+                        onAction = { onNavigate(FarzScreen.TEMPLATES) }
+                    )
+                    FarzCard(padding = 0.dp) {
+                        templates.take(4).forEachIndexed { idx, tpl ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onEditTemplate(tpl) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (tpl.enabled) c.successBar else c.textSubtle)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tpl.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = c.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = tpl.bankName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                FarzStatusBadge(
+                                    text = "${(tpl.sensitivityThreshold * 100).toInt()}%",
+                                    tone = FarzBadgeTone.NEUTRAL
+                                )
+                            }
+                            if (idx < templates.take(4).lastIndex) {
+                                HorizontalDivider(thickness = 1.dp, color = c.divider)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Web-master Recent Receipts divided list card
+        if (archiveRows.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FarzSectionHeader(
+                        title = if (isArabic) "أحدث الإيصالات" else "Recent Receipts",
+                        actionLabel = if (isArabic) "عرض الكل" else "View all",
+                        onAction = { onNavigate(FarzScreen.RECEIPTS) }
+                    )
+                    FarzCard(padding = 0.dp) {
+                        archiveRows.take(5).forEachIndexed { idx, row ->
+                            val dirColor = when (row.direction) {
+                                TransactionDirection.INCOMING -> c.successText
+                                TransactionDirection.OUTGOING -> c.dangerText
+                                TransactionDirection.UNKNOWN -> c.textMuted
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { activeDetailRow = row }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                AsyncImage(
+                                    model = row.uriString,
+                                    contentDescription = row.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(FarzTokens.ControlRadius))
+                                        .border(1.dp, c.border, RoundedCornerShape(FarzTokens.ControlRadius))
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = row.bankName ?: if (isArabic) "بنك غير معروف" else "Unknown Bank",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = c.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${row.transactionDate ?: "—"} · ${(row.confidence * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                        color = c.textMuted
+                                    )
+                                }
+                                Text(
+                                    text = row.amountMinor?.let { MoneyUtils.formatMinor(it, row.currencyDecimals, row.currency) } ?: "—",
+                                    style = MaterialTheme.typography.labelLarge.merge(FarzMonoStyle),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = dirColor
+                                )
+                            }
+                            if (idx < archiveRows.take(5).lastIndex) {
+                                HorizontalDivider(thickness = 1.dp, color = c.divider)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Subtle offline privacy note (matching Web footer note)
+        item {
+            Surface(
+                shape = RoundedCornerShape(FarzTokens.TileRadius),
+                color = c.surfaceSubtle,
+                border = BorderStroke(1.dp, c.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = c.accent,
+                        modifier = Modifier.size(16.dp).padding(top = 2.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.privacy_banner),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textMuted
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CurrencySummaryCard(summary: CurrencySummary, isArabic: Boolean) {
+    val c = FarzTheme.colors
+    val totalFlow = (summary.incomingMinor + summary.outgoingMinor).coerceAtLeast(1L)
+    val inRatio = (summary.incomingMinor.toFloat() / totalFlow.toFloat()).coerceIn(0f, 1f)
+
+    FarzCard(padding = 16.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FarzStatusBadge(text = summary.currency, tone = FarzBadgeTone.BLUE)
+            Text(
+                text = "${summary.incomingCount + summary.outgoingCount} ${if (isArabic) "عملية" else "tx"}",
+                style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                color = c.textMuted
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.kpi_incoming),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textMuted
+                )
+                Text(
+                    text = MoneyUtils.formatMinor(summary.incomingMinor, summary.decimals, summary.currency),
+                    style = MaterialTheme.typography.titleMedium.merge(FarzMonoStyle),
+                    fontWeight = FontWeight.Bold,
+                    color = c.successText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${summary.incomingCount} ${if (isArabic) "عملية" else "tx"}",
+                    style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                    color = c.textSubtle
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.kpi_outgoing),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textMuted
+                )
+                Text(
+                    text = MoneyUtils.formatMinor(summary.outgoingMinor, summary.decimals, summary.currency),
+                    style = MaterialTheme.typography.titleMedium.merge(FarzMonoStyle),
+                    fontWeight = FontWeight.Bold,
+                    color = c.dangerText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${summary.outgoingCount} ${if (isArabic) "عملية" else "tx"}",
+                    style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                    color = c.textSubtle
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(c.dangerBg)
+        ) {
+            if (summary.incomingMinor > 0L) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(inRatio)
+                        .background(c.successBar)
+                )
+            }
+            if (summary.outgoingMinor > 0L) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .weight(1f)
+                        .background(c.dangerFill)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(thickness = 1.dp, color = c.divider)
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.kpi_net),
+                style = MaterialTheme.typography.labelLarge,
+                color = c.textSecondary
+            )
+            Text(
+                text = MoneyUtils.formatMinor(summary.netMinor, summary.decimals, summary.currency),
+                style = MaterialTheme.typography.titleSmall.merge(FarzMonoStyle),
+                fontWeight = FontWeight.Bold,
+                color = if (summary.netMinor >= 0L) c.successText else c.dangerText
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PermissionBanner(accessState: GalleryAccessState, onRequest: () -> Unit) {
+    val c = FarzTheme.colors
+    val labelRes = when (accessState) {
+        GalleryAccessState.FULL_ACCESS -> R.string.perm_full
+        GalleryAccessState.PARTIAL_ACCESS -> R.string.perm_partial
+        GalleryAccessState.DENIED -> R.string.perm_denied
+    }
+    Surface(
+        shape = RoundedCornerShape(FarzTokens.TileRadius),
+        color = c.warningBg,
+        border = BorderStroke(1.dp, c.warningBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = c.warningText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.warningText
+                )
+            }
+            Text(
+                text = stringResource(R.string.action_grant_full_access),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = c.accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onRequest)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DatePresetRow(selected: DateRangePreset, isArabic: Boolean, onSelect: (DateRangePreset) -> Unit) {
+    val labels = listOf(
+        DateRangePreset.TODAY to if (isArabic) "اليوم" else "Today",
+        DateRangePreset.YESTERDAY to if (isArabic) "أمس" else "Yesterday",
+        DateRangePreset.LAST_7_DAYS to if (isArabic) "7 أيام" else "7 Days",
+        DateRangePreset.LAST_30_DAYS to if (isArabic) "30 يوماً" else "30 Days",
+        DateRangePreset.THIS_MONTH to if (isArabic) "هذا الشهر" else "This Month",
+        DateRangePreset.LAST_MONTH to if (isArabic) "الشهر الماضي" else "Last Month",
+        DateRangePreset.THIS_YEAR to if (isArabic) "هذه السنة" else "This Year",
+        DateRangePreset.ALL to if (isArabic) "الكل" else "All"
+    )
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(labels) { (preset, label) ->
+            FarzFilterChipButton(
+                label = label,
+                selected = selected == preset,
+                onClick = { onSelect(preset) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
+    val c = FarzTheme.colors
+    val groups by viewModel.chronologicalGroups.collectAsStateWithLifecycle()
+    val filteredRows by viewModel.filteredRows.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val selectedIds by viewModel.selection.selectedIds.collectAsStateWithLifecycle()
+    val duplicates by viewModel.duplicateCandidates.collectAsStateWithLifecycle()
+    val deleteMessage by viewModel.deleteMessage.collectAsStateWithLifecycle()
+    val pendingDuplicates = duplicates.filter { it.resolution == DuplicateResolution.PENDING }
+
+    var activeDetailRow by remember { mutableStateOf<ReceiptArchiveRow?>(null) }
+    var showDeleteChoiceDialog by remember { mutableStateOf(false) }
+
+    if (activeDetailRow != null) {
+        ReceiptDetailDialog(
+            row = activeDetailRow!!,
+            viewModel = viewModel,
+            isArabic = isArabic,
+            onDismiss = { activeDetailRow = null }
+        )
+    }
+
+    // Web-master styled Dual Delete Dialog preserving both Permanent MediaStore Delete & App-Only Remove
+    if (showDeleteChoiceDialog) {
+        Dialog(
+            onDismissRequest = { showDeleteChoiceDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.50f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showDeleteChoiceDialog = false }
+                    )
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 440.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        ),
+                    shape = RoundedCornerShape(FarzTokens.CardRadius),
+                    color = c.surface,
+                    border = BorderStroke(1.dp, c.border),
+                    tonalElevation = 0.dp
+                ) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(FarzTokens.TileRadius))
+                                        .background(c.dangerBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = c.dangerText, modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    text = stringResource(R.string.delete_dialog_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = c.textPrimary
+                                )
+                            }
+                            IconButton(onClick = { showDeleteChoiceDialog = false }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Text(
+                            text = if (isArabic) {
+                                "اختر طريقة حذف ${selectedIds.size} إيصال:\n• الحذف النهائي يحذف الصور الأصلية من معرض الجهاز (بموافقة النظام) ومن التطبيق.\n• الإزالة من التطبيق فقط تحفظ الصور الأصلية في المعرض."
+                            } else {
+                                "Choose how to remove ${selectedIds.size} receipt(s):\n• Permanent Delete removes the original photos from your gallery (with system confirmation) and from FARZ.\n• Remove from App Only keeps original photos untouched in your gallery."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                        FarzDangerButton(
+                            text = stringResource(R.string.action_delete_permanent),
+                            icon = Icons.Rounded.Delete,
+                            onClick = {
+                                viewModel.requestPermanentDeleteSelected()
+                                showDeleteChoiceDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        FarzSecondaryButton(
+                            text = stringResource(R.string.action_remove_app_only),
+                            onClick = {
+                                viewModel.bulkArchiveSelected()
+                                showDeleteChoiceDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        FarzSecondaryButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = { showDeleteChoiceDialog = false },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = FarzTokens.ScreenPadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (deleteMessage != null) {
+            FarzInlineFeedbackBanner(
+                message = deleteMessage!!,
+                tone = FarzBadgeTone.BLUE,
+                onDismiss = { viewModel.clearDeleteMessage() }
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.nav_receipts),
+                style = MaterialTheme.typography.headlineMedium,
+                color = c.textPrimary
+            )
+            Text(
+                text = if (isArabic) "${filteredRows.size} إيصال مطابق للفلتر الحالي" else "${filteredRows.size} receipts in view",
+                style = MaterialTheme.typography.bodySmall.merge(FarzMonoStyle),
+                color = c.textMuted
+            )
+        }
+
         OutlinedTextField(
             value = filter.searchQuery,
             onValueChange = { q -> viewModel.updateFilter { it.copy(searchQuery = q) } },
-            placeholder = { Text(if (isArabic) "بحث بالبنك، المرجع، المرسل، المستفيد..." else "Search bank, reference, sender, recipient...") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            placeholder = {
+                Text(if (isArabic) "بحث بالبنك، المرجع، المرسل، المستفيد..." else "Search bank, reference, sender, recipient...")
+            },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSubtle) },
+            trailingIcon = {
+                if (filter.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { viewModel.updateFilter { it.copy(searchQuery = "") } }) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textSubtle)
+                    }
+                }
+            },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(FarzTokens.ControlRadius),
+            colors = farzTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(8.dp))
+
         DatePresetRow(filter.preset, isArabic) { viewModel.setPreset(it) }
-        Spacer(modifier = Modifier.height(6.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FilterChip(
+            FarzFilterChipButton(
+                label = stringResource(R.string.dir_incoming),
                 selected = filter.direction == TransactionDirection.INCOMING,
                 onClick = {
                     viewModel.updateFilter {
                         it.copy(direction = if (it.direction == TransactionDirection.INCOMING) null else TransactionDirection.INCOMING)
                     }
-                },
-                label = { Text(stringResource(R.string.dir_incoming)) }
+                }
             )
-            FilterChip(
+            FarzFilterChipButton(
+                label = stringResource(R.string.dir_outgoing),
                 selected = filter.direction == TransactionDirection.OUTGOING,
                 onClick = {
                     viewModel.updateFilter {
                         it.copy(direction = if (it.direction == TransactionDirection.OUTGOING) null else TransactionDirection.OUTGOING)
                     }
-                },
-                label = { Text(stringResource(R.string.dir_outgoing)) }
+                }
             )
-            FilterChip(
+            FarzFilterChipButton(
+                label = stringResource(R.string.status_review),
                 selected = filter.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW,
                 onClick = {
                     viewModel.updateFilter {
                         it.copy(recognitionStatus = if (it.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW) null else RecognitionStatus.REQUIRES_REVIEW)
                     }
-                },
-                label = { Text(stringResource(R.string.status_review)) }
+                }
             )
         }
 
+        // Sticky Bulk Action Bar (Web blue-50 / dark blue-950 style)
         if (selectedIds.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                shape = RoundedCornerShape(FarzTokens.TileRadius),
+                color = c.accentSoftBg,
+                border = BorderStroke(1.dp, c.accentSoftBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${selectedIds.size}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
-                    TextButton(onClick = { viewModel.bulkSetDirection(TransactionDirection.INCOMING) }) { Text(stringResource(R.string.dir_incoming)) }
-                    TextButton(onClick = { viewModel.bulkSetDirection(TransactionDirection.OUTGOING) }) { Text(stringResource(R.string.dir_outgoing)) }
-                    TextButton(onClick = { viewModel.exportReport("CSV", selectedOnly = true) }) { Text("CSV") }
-                    TextButton(onClick = { showArchiveConfirm = true }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { viewModel.selection.clear() }) { Text(stringResource(R.string.action_cancel)) }
+                    FarzStatusBadge(text = "${selectedIds.size}", tone = FarzBadgeTone.BLUE)
+                    FarzSecondaryButton(
+                        text = stringResource(R.string.dir_incoming),
+                        onClick = { viewModel.bulkSetDirection(TransactionDirection.INCOMING) }
+                    )
+                    FarzSecondaryButton(
+                        text = stringResource(R.string.dir_outgoing),
+                        onClick = { viewModel.bulkSetDirection(TransactionDirection.OUTGOING) }
+                    )
+                    FarzSecondaryButton(
+                        text = "CSV",
+                        onClick = { viewModel.exportReport("CSV", selectedOnly = true) }
+                    )
+                    FarzDangerButton(
+                        text = stringResource(R.string.action_delete),
+                        onClick = { showDeleteChoiceDialog = true }
+                    )
+                    FarzSecondaryButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = { viewModel.selection.clear() }
+                    )
                 }
             }
         } else if (filteredRows.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                TextButton(onClick = { viewModel.selection.selectAll(filteredRows.map { it.transactionId }) }) {
-                    Text(if (isArabic) "تحديد الكل" else "Select All")
-                }
-                TextButton(onClick = { viewModel.selection.selectByDirection(filteredRows, TransactionDirection.INCOMING) }) {
-                    Text(if (isArabic) "الوارد فقط" else "Select Incoming")
-                }
-                TextButton(onClick = { viewModel.selection.selectByDirection(filteredRows, TransactionDirection.OUTGOING) }) {
-                    Text(if (isArabic) "الصادر فقط" else "Select Outgoing")
-                }
+                FarzFilterChipButton(
+                    label = if (isArabic) "تحديد الكل" else "Select All",
+                    selected = false,
+                    onClick = { viewModel.selection.selectAll(filteredRows.map { it.transactionId }) }
+                )
+                FarzFilterChipButton(
+                    label = if (isArabic) "الوارد فقط" else "Select Incoming",
+                    selected = false,
+                    onClick = { viewModel.selection.selectByDirection(filteredRows, TransactionDirection.INCOMING) }
+                )
+                FarzFilterChipButton(
+                    label = if (isArabic) "الصادر فقط" else "Select Outgoing",
+                    selected = false,
+                    onClick = { viewModel.selection.selectByDirection(filteredRows, TransactionDirection.OUTGOING) }
+                )
             }
         }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 12.dp)
+            contentPadding = PaddingValues(bottom = 14.dp)
         ) {
             if (pendingDuplicates.isNotEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(FarzTokens.CardRadius),
+                        color = c.warningBg,
+                        border = BorderStroke(1.dp, c.warningBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                "${if (isArabic) "إيصالات مشتبه بتكرارها:" else "Suspected duplicates:"} ${pendingDuplicates.size}",
-                                fontWeight = FontWeight.Bold
-                            )
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Warning, contentDescription = null, tint = c.warningText, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "${if (isArabic) "إيصالات مشتبه بتكرارها:" else "Suspected duplicates:"} ${pendingDuplicates.size}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = c.warningText
+                                )
+                            }
                             pendingDuplicates.take(3).forEach { cand ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("${cand.matchReason} (${(cand.similarityScore * 100).toInt()}%)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                                    Text(
+                                        text = "${cand.matchReason} (${(cand.similarityScore * 100).toInt()}%)",
+                                        style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                        color = c.textSecondary,
+                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                    )
                                     TextButton(onClick = { viewModel.resolveDuplicate(cand, confirmDuplicate = true) }) {
-                                        Text(if (isArabic) "تكرار" else "Exclude")
+                                        Text(if (isArabic) "تكرار" else "Exclude", color = c.dangerText)
                                     }
                                     TextButton(onClick = { viewModel.resolveDuplicate(cand, confirmDuplicate = false) }) {
-                                        Text(if (isArabic) "مختلف" else "Keep")
+                                        Text(if (isArabic) "مختلف" else "Keep", color = c.accent)
                                     }
                                 }
                             }
@@ -754,25 +1218,37 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
 
             if (groups.isEmpty()) {
                 item {
-                    Text(
-                        if (isArabic) "لا توجد إيصالات مطابقة للبحث أو الفلتر الحالي." else "No receipts match the current filter.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp)
+                    FarzEmptyState(
+                        title = if (isArabic) "لا توجد إيصالات مطابقة" else "No matching receipts",
+                        description = if (isArabic) "جرّب تغيير البحث أو النطاق الزمني." else "Try adjusting your search query or date filter.",
+                        icon = Icons.Rounded.ReceiptLong
                     )
                 }
             } else {
                 groups.forEach { yearGroup ->
                     item(key = "y-${yearGroup.year}") {
-                        Text(yearGroup.year, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                        Text(
+                            text = yearGroup.year,
+                            style = MaterialTheme.typography.titleMedium.merge(FarzMonoStyle),
+                            color = c.accent,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
                     }
                     yearGroup.months.forEach { monthGroup ->
                         item(key = "m-${monthGroup.month}") {
-                            Text(monthGroup.month, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = monthGroup.month,
+                                style = MaterialTheme.typography.labelLarge.merge(FarzMonoStyle),
+                                color = c.textSecondary
+                            )
                         }
                         monthGroup.days.forEach { dayGroup ->
                             item(key = "d-${dayGroup.day}") {
-                                Text(dayGroup.day, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = dayGroup.day,
+                                    style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                    color = c.textMuted
+                                )
                             }
                             items(dayGroup.rows, key = { it.transactionId }) { row ->
                                 val isSelected = selectedIds.contains(row.transactionId)
@@ -803,52 +1279,76 @@ private fun ReceiptCard(
     onClick: () -> Unit,
     onToggleSelect: () -> Unit
 ) {
+    val c = FarzTheme.colors
     val dirColor = when (row.direction) {
-        TransactionDirection.INCOMING -> Color(0xFF15803D)
-        TransactionDirection.OUTGOING -> Color(0xFFB91C1C)
-        TransactionDirection.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+        TransactionDirection.INCOMING -> c.successText
+        TransactionDirection.OUTGOING -> c.dangerText
+        TransactionDirection.UNKNOWN -> c.textMuted
     }
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(FarzTokens.CardRadius),
+        color = if (isSelected) c.accentSoftBg else c.surface,
+        border = BorderStroke(1.dp, if (isSelected) c.accentSoftBorder else c.border),
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { onToggleSelect() },
+                colors = CheckboxDefaults.colors(checkedColor = c.accentFill)
+            )
             AsyncImage(
                 model = row.uriString,
                 contentDescription = row.displayName,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(FarzTokens.TileRadius))
+                    .border(1.dp, c.border, RoundedCornerShape(FarzTokens.TileRadius))
             )
             Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(row.bankName ?: (if (isArabic) "بنك غير معروف" else "Unknown Bank"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "${row.transactionDate ?: if (isArabic) "تاريخ مفقود" else "Missing date"} · ${row.referenceNumber ?: "—"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = row.bankName ?: if (isArabic) "بنك غير معروف" else "Unknown Bank",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${(row.confidence * 100).toInt()}% · ${row.recognitionStatus.name}" +
-                        if (row.isDuplicateExcluded) " · DUP" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (row.requiresReview) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "${row.transactionDate ?: if (isArabic) "تاريخ مفقود" else "Missing date"} · ${row.referenceNumber ?: "—"}",
+                    style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                    color = c.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FarzStatusBadge(
+                        text = "${(row.confidence * 100).toInt()}%",
+                        tone = if (row.requiresReview) FarzBadgeTone.AMBER else FarzBadgeTone.EMERALD
+                    )
+                    if (row.isDuplicateExcluded) {
+                        FarzStatusBadge(text = "DUP", tone = FarzBadgeTone.RED)
+                    }
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    row.amountMinor?.let { MoneyUtils.formatMinor(it, row.currencyDecimals, row.currency) } ?: "—",
+                    text = row.amountMinor?.let { MoneyUtils.formatMinor(it, row.currencyDecimals, row.currency) } ?: "—",
+                    style = MaterialTheme.typography.labelLarge.merge(FarzMonoStyle),
                     fontWeight = FontWeight.Bold,
-                    color = dirColor,
-                    style = MaterialTheme.typography.titleSmall
+                    color = dirColor
                 )
                 Text(
-                    when (row.direction) {
+                    text = when (row.direction) {
                         TransactionDirection.INCOMING -> stringResource(R.string.dir_incoming)
                         TransactionDirection.OUTGOING -> stringResource(R.string.dir_outgoing)
                         TransactionDirection.UNKNOWN -> stringResource(R.string.dir_unknown)
@@ -862,12 +1362,13 @@ private fun ReceiptCard(
 }
 
 @Composable
-private fun ReceiptDetailDialog(
+internal fun ReceiptDetailDialog(
     row: ReceiptArchiveRow,
     viewModel: FarzViewModel,
     isArabic: Boolean,
     onDismiss: () -> Unit
 ) {
+    val c = FarzTheme.colors
     val corrections by viewModel.observeCorrections(row.transactionId).collectAsStateWithLifecycle(emptyList())
     var bank by remember(row) { mutableStateOf(row.bankName.orEmpty()) }
     var amount by remember(row) { mutableStateOf(row.amountMinor?.let { MoneyUtils.toExactDecimalString(it, row.currencyDecimals) }.orEmpty()) }
@@ -879,389 +1380,250 @@ private fun ReceiptDetailDialog(
     var recipient by remember(row) { mutableStateOf(row.recipientName.orEmpty()) }
     var direction by remember(row) { mutableStateOf(row.direction) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isArabic) "تفاصيل الإيصال والتصحيح" else "Receipt Details & Correction") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AsyncImage(
-                    model = row.uriString,
-                    contentDescription = row.displayName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp))
-                )
-                Text(
-                    String.format(
-                        Locale.US,
-                        "Confidence: %d%% (Visual %d%% · Layout %d%% · dHash %d%% · OCR %d%%)",
-                        (row.confidence * 100).toInt(),
-                        (row.visualScore * 100).toInt(),
-                        (row.layoutScore * 100).toInt(),
-                        (row.hashScore * 100).toInt(),
-                        (row.ocrScore * 100).toInt()
-                    ),
-                    style = MaterialTheme.typography.labelSmall
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TransactionDirection.entries.forEach { d ->
-                        FilterChip(
-                            selected = direction == d,
-                            onClick = { direction = d },
-                            label = { Text(d.name) }
-                        )
-                    }
-                }
-                OutlinedTextField(value = bank, onValueChange = { bank = it }, label = { Text(if (isArabic) "البنك" else "Bank") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text(if (isArabic) "المبلغ" else "Amount") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = currency, onValueChange = { currency = it }, label = { Text(if (isArabic) "العملة" else "Currency") }, singleLine = true, modifier = Modifier.weight(0.7f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("yyyy-MM-dd") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("HH:mm") }, singleLine = true, modifier = Modifier.weight(0.7f))
-                }
-                OutlinedTextField(value = ref, onValueChange = { ref = it }, label = { Text(if (isArabic) "المرجع" else "Reference") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sender, onValueChange = { sender = it }, label = { Text(if (isArabic) "المرسل" else "Sender") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text(if (isArabic) "المستفيد" else "Recipient") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (row.rawOcrText.isNotBlank()) {
-                    Text(if (isArabic) "النص الخام (OCR):" else "Raw OCR Text:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    Text(row.rawOcrText.take(600), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (corrections.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text(if (isArabic) "سجل التعديلات:" else "Audit Trail:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    corrections.take(5).forEach { c ->
-                        Text("${c.fieldName}: ${c.oldValue ?: "—"} → ${c.newValue ?: "—"}", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                HorizontalDivider()
-                OutlinedButton(
-                    onClick = {
-                        viewModel.requestPermanentDeleteRows(listOf(row))
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.action_delete_permanent))
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                viewModel.saveManualCorrection(row, bank, amount, currency, date, time, direction, ref, sender, recipient)
-                onDismiss()
-            }) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        }
-    )
-}
-
-@Composable
-private fun TemplatesScreen(viewModel: FarzViewModel, isArabic: Boolean) {
-    val templates by viewModel.templates.collectAsStateWithLifecycle()
-    val samples by viewModel.samples.collectAsStateWithLifecycle()
-    var showAddDialog by remember { mutableStateOf(false) }
-    var editingTemplate by remember { mutableStateOf<ReceiptTemplateEntity?>(null) }
-
-    if (showAddDialog || editingTemplate != null) {
-        TemplateEditorDialog(
-            existing = editingTemplate,
-            isArabic = isArabic,
-            onDismiss = {
-                showAddDialog = false
-                editingTemplate = null
-            },
-            onSave = { name, bank, dir, desc, threshold, uris, replace ->
-                viewModel.createOrUpdateTemplate(editingTemplate?.id, name, bank, dir, desc, threshold, uris, replace)
-                showAddDialog = false
-                editingTemplate = null
-            }
-        )
-    }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.nav_templates), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Button(onClick = { showAddDialog = true }, shape = RoundedCornerShape(14.dp)) {
-                    Text(stringResource(R.string.action_add_template))
-                }
-            }
-        }
-
-        if (templates.isEmpty()) {
-            item {
-                Text(
-                    if (isArabic) "أضف صورة إيصال كقالب مرجعي ليتمكن التطبيق من البحث عن الإيصالات المشابهة في المعرض."
-                    else "Add a sample receipt image so FARZ can recognize matching receipts across your gallery.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        items(templates, key = { it.id }) { tpl ->
-            val tplSamples = samples.filter { it.templateId == tpl.id }
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(tpl.name, fontWeight = FontWeight.Bold)
-                            Text("${tpl.bankName} · ${tpl.direction.name} · ${(tpl.sensitivityThreshold * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.50f))
+                .padding(14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 480.dp)
+                    .heightIn(max = 720.dp),
+                shape = RoundedCornerShape(FarzTokens.CardRadius),
+                color = c.surface,
+                border = BorderStroke(1.dp, c.border),
+                tonalElevation = 0.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Header
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) "تفاصيل الإيصال والتصحيح" else "Receipt Details & Correction",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.textPrimary
+                        )
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(18.dp))
                         }
-                        Switch(checked = tpl.enabled, onCheckedChange = { viewModel.toggleTemplate(tpl) })
                     }
-                    if (tplSamples.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(tplSamples, key = { it.id }) { s ->
-                                AsyncImage(
-                                    model = s.uriString,
-                                    contentDescription = s.displayName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
+                    HorizontalDivider(thickness = 1.dp, color = c.divider)
+
+                    // Scrollable Body
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AsyncImage(
+                            model = row.uriString,
+                            contentDescription = row.displayName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(FarzTokens.TileRadius))
+                                .background(c.surfaceSubtle)
+                                .border(1.dp, c.border, RoundedCornerShape(FarzTokens.TileRadius))
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                            color = c.surfaceSubtle,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Confidence: %d%% · Visual %d%% · Layout %d%% · dHash %d%% · OCR %d%%",
+                                    (row.confidence * 100).toInt(),
+                                    (row.visualScore * 100).toInt(),
+                                    (row.layoutScore * 100).toInt(),
+                                    (row.hashScore * 100).toInt(),
+                                    (row.ocrScore * 100).toInt()
+                                ),
+                                style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                color = c.textMuted,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                        FarzSegmentedToggle(
+                            options = listOf(
+                                TransactionDirection.INCOMING to stringResource(R.string.dir_incoming),
+                                TransactionDirection.OUTGOING to stringResource(R.string.dir_outgoing),
+                                TransactionDirection.UNKNOWN to stringResource(R.string.dir_unknown)
+                            ),
+                            selected = direction,
+                            onSelect = { direction = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            equalWidth = true
+                        )
+                        OutlinedTextField(
+                            value = bank,
+                            onValueChange = { bank = it },
+                            label = { Text(if (isArabic) "البنك" else "Bank") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                            colors = farzTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = amount,
+                                onValueChange = { amount = it },
+                                label = { Text(if (isArabic) "المبلغ" else "Amount") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                                colors = farzTextFieldColors(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = currency,
+                                onValueChange = { currency = it },
+                                label = { Text(if (isArabic) "العملة" else "Currency") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                                colors = farzTextFieldColors(),
+                                modifier = Modifier.weight(0.7f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = date,
+                                onValueChange = { date = it },
+                                label = { Text("yyyy-MM-dd") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                                colors = farzTextFieldColors(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = time,
+                                onValueChange = { time = it },
+                                label = { Text("HH:mm") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                                colors = farzTextFieldColors(),
+                                modifier = Modifier.weight(0.7f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = ref,
+                            onValueChange = { ref = it },
+                            label = { Text(if (isArabic) "المرجع" else "Reference") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                            colors = farzTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = sender,
+                            onValueChange = { sender = it },
+                            label = { Text(if (isArabic) "المرسل" else "Sender") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                            colors = farzTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = recipient,
+                            onValueChange = { recipient = it },
+                            label = { Text(if (isArabic) "المستفيد" else "Recipient") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                            colors = farzTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (row.rawOcrText.isNotBlank()) {
+                            Text(
+                                text = if (isArabic) "النص الخام (OCR):" else "Raw OCR Text:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = c.textSecondary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                                color = c.surfaceSubtle,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = row.rawOcrText.take(600),
+                                    style = MaterialTheme.typography.bodySmall.merge(FarzMonoStyle),
+                                    color = c.textMuted,
+                                    modifier = Modifier.padding(10.dp)
                                 )
                             }
                         }
+                        if (corrections.isNotEmpty()) {
+                            HorizontalDivider(thickness = 1.dp, color = c.divider)
+                            Text(
+                                text = if (isArabic) "سجل التعديلات:" else "Audit Trail:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = c.textSecondary
+                            )
+                            corrections.take(5).forEach { entry ->
+                                Text(
+                                    text = "${entry.fieldName}: ${entry.oldValue ?: "—"} → ${entry.newValue ?: "—"}",
+                                    style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                    color = c.textMuted
+                                )
+                            }
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = c.divider)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FarzDangerButton(
+                                text = stringResource(R.string.action_delete_permanent),
+                                onClick = {
+                                    viewModel.requestPermanentDeleteRows(listOf(row))
+                                    onDismiss()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        FarzSecondaryButton(
+                            text = stringResource(R.string.action_remove_app_only),
+                            onClick = {
+                                viewModel.archiveSingleReceipt(row)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { editingTemplate = tpl }) { Text(stringResource(R.string.action_edit)) }
-                        TextButton(onClick = { viewModel.deleteTemplate(tpl) }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-                    }
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun TemplateEditorDialog(
-    existing: ReceiptTemplateEntity?,
-    isArabic: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String, String, TransactionDirection, String, Float, List<Uri>, Boolean) -> Unit
-) {
-    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-    var bankName by remember { mutableStateOf(existing?.bankName.orEmpty()) }
-    var description by remember { mutableStateOf(existing?.description.orEmpty()) }
-    var direction by remember { mutableStateOf(existing?.direction ?: TransactionDirection.OUTGOING) }
-    var threshold by remember { mutableFloatStateOf(existing?.sensitivityThreshold ?: 0.70f) }
-    var selectedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var replaceSamples by remember { mutableStateOf(false) }
-
-    val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
-    ) { uris ->
-        selectedUris = uris
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) stringResource(R.string.action_add_template) else stringResource(R.string.action_edit)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(if (isArabic) "اسم القالب" else "Template Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = bankName, onValueChange = { bankName = it }, label = { Text(if (isArabic) "اسم البنك" else "Bank Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(if (isArabic) "وصف (اختياري)" else "Description (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TransactionDirection.entries.forEach { d ->
-                        FilterChip(selected = direction == d, onClick = { direction = d }, label = { Text(d.name) })
-                    }
-                }
-                Text("${if (isArabic) "حساسية المطابقة:" else "Threshold:"} ${(threshold * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
-                Slider(value = threshold, onValueChange = { threshold = it }, valueRange = 0.50f..0.92f)
-                OutlinedButton(
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (selectedUris.isEmpty()) (if (isArabic) "اختر صور عينات الإيصال" else "Pick Receipt Samples") else "${selectedUris.size} selected")
-                }
-                if (existing != null && selectedUris.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = replaceSamples, onCheckedChange = { replaceSamples = it })
-                        Text(if (isArabic) "استبدال العينات السابقة" else "Replace previous samples", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSave(name, bankName, direction, description, threshold, selectedUris, replaceSamples) }) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        }
-    )
-}
-
-@Composable
-private fun ReportsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
-    val analytics by viewModel.analytics.collectAsStateWithLifecycle()
-    val filteredRows by viewModel.filteredRows.collectAsStateWithLifecycle()
-    val filter by viewModel.filter.collectAsStateWithLifecycle()
-    val exportMessage by viewModel.exportMessage.collectAsStateWithLifecycle()
-    val history by viewModel.scanHistory.collectAsStateWithLifecycle()
-
-    var breakdownMode by remember { mutableIntStateOf(7) } // 10=daily, 7=monthly, 4=yearly
-    val breakdowns = remember(filteredRows, breakdownMode) {
-        FinancialAnalyticsEngine.buildPeriodBreakdown(filteredRows, breakdownMode)
-    }
-
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Text(stringResource(R.string.nav_reports), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        item {
-            DatePresetRow(filter.preset, isArabic) { viewModel.setPreset(it) }
-        }
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { viewModel.exportReport("PDF") }, modifier = Modifier.weight(1f)) { Text("PDF") }
-                Button(onClick = { viewModel.exportReport("CSV") }, modifier = Modifier.weight(1f)) { Text("CSV") }
-                Button(onClick = { viewModel.exportReport("XLSX") }, modifier = Modifier.weight(1f)) { Text("XLSX") }
-            }
-            if (exportMessage != null) {
-                Text(exportMessage!!, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        items(analytics.currencySummaries, key = { it.currency }) { summary ->
-            CurrencySummaryCard(summary, isArabic)
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = breakdownMode == 10, onClick = { breakdownMode = 10 }, label = { Text(if (isArabic) "يومي" else "Daily") })
-                FilterChip(selected = breakdownMode == 7, onClick = { breakdownMode = 7 }, label = { Text(if (isArabic) "شهري" else "Monthly") })
-                FilterChip(selected = breakdownMode == 4, onClick = { breakdownMode = 4 }, label = { Text(if (isArabic) "سنوي" else "Yearly") })
-            }
-        }
-        items(breakdowns, key = { "${it.periodKey}-${it.currency}" }) { b ->
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text("${b.periodKey} · ${b.currency}", fontWeight = FontWeight.SemiBold)
-                        Text("${b.count} ${if (isArabic) "عملية" else "tx"}", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("+${MoneyUtils.formatMinor(b.incomingMinor, b.decimals)}", color = Color(0xFF15803D), style = MaterialTheme.typography.labelSmall)
-                        Text("-${MoneyUtils.formatMinor(b.outgoingMinor, b.decimals)}", color = Color(0xFFB91C1C), style = MaterialTheme.typography.labelSmall)
-                        Text(MoneyUtils.formatMinor(b.netMinor, b.decimals, b.currency), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    HorizontalDivider(thickness = 1.dp, color = c.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
+                    ) {
+                        FarzSecondaryButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = onDismiss
+                        )
+                        FarzPrimaryButton(
+                            text = stringResource(R.string.action_save),
+                            onClick = {
+                                viewModel.saveManualCorrection(
+                                    row, bank, amount, currency, date, time, direction, ref, sender, recipient
+                                )
+                                onDismiss()
+                            }
+                        )
                     }
                 }
-            }
-        }
-        if (history.isNotEmpty()) {
-            item {
-                HorizontalDivider()
-                Text(if (isArabic) "سجل الفحص:" else "Scan History:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            }
-            items(history.take(5), key = { it.id }) { h ->
-                Text("${h.status} · scanned=${h.scannedCount} · matched=${h.matchedReceiptsCount} · review=${h.requiresReviewCount} · skipped=${h.skippedUnchangedCount}", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsScreen(
-    viewModel: FarzViewModel,
-    accessState: GalleryAccessState,
-    isArabic: Boolean,
-    onRequestPermission: () -> Unit,
-    onStartScan: (Boolean) -> Unit
-) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val bankProfiles by viewModel.bankProfiles.collectAsStateWithLifecycle()
-    var showClearConfirm by remember { mutableStateOf(false) }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text(stringResource(R.string.action_clear_all)) },
-            text = {
-                Text(
-                    if (isArabic) "سيتم حذف جميع القوالب والإيصالات وسجل التعديلات المخزنة محلياً في التطبيق فقط."
-                    else "All locally saved templates, receipts, transactions, and audit logs will be permanently deleted."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.clearAllLocalData()
-                    showClearConfirm = false
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        )
-    }
-
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Text(stringResource(R.string.nav_settings), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        item {
-            PermissionBanner(accessState, onRequestPermission)
-        }
-        item {
-            Button(onClick = { onStartScan(true) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.action_full_rescan))
-            }
-        }
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isArabic) "الوضع الداكن" else "Dark Theme")
-                Switch(checked = settings.darkMode, onCheckedChange = { viewModel.setDarkMode(it) })
-            }
-        }
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isArabic) "اللغة: العربية (RTL)" else "Language: English (LTR)")
-                OutlinedButton(onClick = { viewModel.setLanguage(if (isArabic) "en" else "ar") }) {
-                    Text(if (isArabic) "English" else "العربية")
-                }
-            }
-        }
-        item {
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f), modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    if (isArabic)
-                        "الخصوصية والعمل دون إنترنت: جميع الصور والنصوص تبقى داخل جهازك فقط. ملاحظة تقنية: محرك ML Kit المدمج يدعم النص اللاتيني دون اتصال بدقة عالية، بينما قد تتطلب الإيصالات العربية بالكامل مراجعة يدوية أو إضافة نموذج OCR عربي محلي."
-                    else
-                        "Privacy & Offline: All images and OCR text stay strictly on-device. Technical note: bundled ML Kit Text Recognition supports Latin script offline; Arabic-only receipts may require manual review or an added offline Arabic OCR model.",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-        item {
-            HorizontalDivider()
-            Text(if (isArabic) "ملفات البنوك المدعومة" else "Supported Bank Profiles", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        }
-        items(bankProfiles, key = { it.id }) { profile ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(if (isArabic) profile.displayNameAr else profile.displayName, style = MaterialTheme.typography.bodyMedium)
-                    Text("${profile.defaultCurrency} · ${profile.bankKey}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = profile.enabled, onCheckedChange = { viewModel.toggleBankProfile(profile) })
-            }
-        }
-        item {
-            Button(
-                onClick = { showClearConfirm = true },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.action_clear_all))
             }
         }
     }
