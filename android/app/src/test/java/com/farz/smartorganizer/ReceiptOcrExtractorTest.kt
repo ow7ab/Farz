@@ -203,6 +203,13 @@ class ReceiptOcrExtractorTest {
     }
 
     @Test
+    fun doesNotMisdetectCurrencyInsideArabicWords() {
+        val text = "إسم المرسل اليه\nرقم العملية\nخدمة عملاء\nموافقة"
+        val result = ReceiptOcrExtractor.extract(text, null, DefaultBankProfiles.profiles)
+        assertNull(result.currency)
+    }
+
+    @Test
     fun neverInventsMissingTransactionDateOrAmount() {
         val result = ReceiptOcrExtractor.extract("Hello world random image 12345", null, DefaultBankProfiles.profiles)
         assertNull(result.transactionDate)

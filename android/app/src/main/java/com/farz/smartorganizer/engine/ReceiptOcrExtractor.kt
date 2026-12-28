@@ -149,24 +149,27 @@ object ReceiptOcrExtractor {
         categoryStatus + categoryTxType + categoryIdentifiers + categoryAmountFee + categoryAccountsParty
         ).distinct()
 
+    private fun arabicAbbr(a: String, b: String): String =
+        "(?<![\\p{L}])$a(?:\\.[ \\t]*$b\\.?|[ \\t]+$b\\.?)(?![\\p{L}])"
+
     private val currencies = listOf(
-        Regex("\\bSDG\\b|ج\\.?\\s*س\\.?|جنيه\\s*سوداني|سوداني", RegexOption.IGNORE_CASE) to "SDG",
-        Regex("\\bSAR\\b|ر\\.?\\s*س\\.?|ريال\\s*سعودي|ريال", RegexOption.IGNORE_CASE) to "SAR",
-        Regex("\\bAED\\b|د\\.?\\s*إ\\.?|درهم", RegexOption.IGNORE_CASE) to "AED",
-        Regex("\\bKWD\\b|د\\.?\\s*ك\\.?|دينار\\s*كويتي", RegexOption.IGNORE_CASE) to "KWD",
-        Regex("\\bBHD\\b|د\\.?\\s*ب\\.?|دينار\\s*بحريني", RegexOption.IGNORE_CASE) to "BHD",
-        Regex("\\bOMR\\b|ر\\.?\\s*ع\\.?|ريال\\s*عماني", RegexOption.IGNORE_CASE) to "OMR",
-        Regex("\\bJOD\\b|د\\.?\\s*أ\\.?|دينار\\s*أردني", RegexOption.IGNORE_CASE) to "JOD",
-        Regex("\\bQAR\\b|ر\\.?\\s*ق\\.?|ريال\\s*قطري", RegexOption.IGNORE_CASE) to "QAR",
-        Regex("\\bEGP\\b|ج\\.?\\s*م\\.?|جنيه\\s*مصري|جنيه", RegexOption.IGNORE_CASE) to "EGP",
-        Regex("\\bIQD\\b|د\\.?\\s*ع\\.?|دينار\\s*عراقي", RegexOption.IGNORE_CASE) to "IQD",
-        Regex("\\bMAD\\b|د\\.?\\s*م\\.?|درهم\\s*مغربي", RegexOption.IGNORE_CASE) to "MAD",
-        Regex("\\bTND\\b|د\\.?\\s*ت\\.?|دينار\\s*تونسي", RegexOption.IGNORE_CASE) to "TND",
-        Regex("\\bLYD\\b|د\\.?\\s*ل\\.?|دينار\\s*ليبي", RegexOption.IGNORE_CASE) to "LYD",
-        Regex("\\bYER\\b|ر\\.?\\s*ي\\.?|ريال\\s*يمني", RegexOption.IGNORE_CASE) to "YER",
-        Regex("\\bUSD\\b|\\$|دولار", RegexOption.IGNORE_CASE) to "USD",
-        Regex("\\bEUR\\b|€|يورو", RegexOption.IGNORE_CASE) to "EUR",
-        Regex("\\bGBP\\b|£|جنيه\\s*استرليني", RegexOption.IGNORE_CASE) to "GBP"
+        Regex("\\bSDG\\b|${arabicAbbr("ج", "س")}|(?<![\\p{L}])(?:جنيه[ \\t]*سوداني|سوداني)(?![\\p{L}])", RegexOption.IGNORE_CASE) to "SDG",
+        Regex("\\bSAR\\b|${arabicAbbr("ر", "س")}|(?<![\\p{L}])(?:ريال[ \\t]*سعودي|ريال)(?![\\p{L}])", RegexOption.IGNORE_CASE) to "SAR",
+        Regex("\\bAED\\b|${arabicAbbr("د", "إ")}|${arabicAbbr("د", "ا")}|(?<![\\p{L}])درهم(?![\\p{L}])", RegexOption.IGNORE_CASE) to "AED",
+        Regex("\\bKWD\\b|${arabicAbbr("د", "ك")}|(?<![\\p{L}])دينار[ \\t]*كويتي(?![\\p{L}])", RegexOption.IGNORE_CASE) to "KWD",
+        Regex("\\bBHD\\b|${arabicAbbr("د", "ب")}|(?<![\\p{L}])دينار[ \\t]*بحريني(?![\\p{L}])", RegexOption.IGNORE_CASE) to "BHD",
+        Regex("\\bOMR\\b|${arabicAbbr("ر", "ع")}|(?<![\\p{L}])ريال[ \\t]*عماني(?![\\p{L}])", RegexOption.IGNORE_CASE) to "OMR",
+        Regex("\\bJOD\\b|${arabicAbbr("د", "أ")}|${arabicAbbr("د", "ا")}|(?<![\\p{L}])دينار[ \\t]*أردني(?![\\p{L}])", RegexOption.IGNORE_CASE) to "JOD",
+        Regex("\\bQAR\\b|${arabicAbbr("ر", "ق")}|(?<![\\p{L}])ريال[ \\t]*قطري(?![\\p{L}])", RegexOption.IGNORE_CASE) to "QAR",
+        Regex("\\bEGP\\b|${arabicAbbr("ج", "م")}|(?<![\\p{L}])(?:جنيه[ \\t]*مصري|جنيه)(?![\\p{L}])", RegexOption.IGNORE_CASE) to "EGP",
+        Regex("\\bIQD\\b|${arabicAbbr("د", "ع")}|(?<![\\p{L}])دينار[ \\t]*عراقي(?![\\p{L}])", RegexOption.IGNORE_CASE) to "IQD",
+        Regex("\\bMAD\\b|${arabicAbbr("د", "م")}|(?<![\\p{L}])درهم[ \\t]*مغربي(?![\\p{L}])", RegexOption.IGNORE_CASE) to "MAD",
+        Regex("\\bTND\\b|${arabicAbbr("د", "ت")}|(?<![\\p{L}])دينار[ \\t]*تونسي(?![\\p{L}])", RegexOption.IGNORE_CASE) to "TND",
+        Regex("\\bLYD\\b|${arabicAbbr("د", "ل")}|(?<![\\p{L}])دينار[ \\t]*ليبي(?![\\p{L}])", RegexOption.IGNORE_CASE) to "LYD",
+        Regex("\\bYER\\b|${arabicAbbr("ر", "ي")}|(?<![\\p{L}])ريال[ \\t]*يمني(?![\\p{L}])", RegexOption.IGNORE_CASE) to "YER",
+        Regex("\\bUSD\\b|\\$|(?<![\\p{L}])دولار(?![\\p{L}])", RegexOption.IGNORE_CASE) to "USD",
+        Regex("\\bEUR\\b|€|(?<![\\p{L}])يورو(?![\\p{L}])", RegexOption.IGNORE_CASE) to "EUR",
+        Regex("\\bGBP\\b|£|(?<![\\p{L}])جنيه[ \\t]*استرليني(?![\\p{L}])", RegexOption.IGNORE_CASE) to "GBP"
     )
 
     private val monthMap = mapOf(
@@ -411,8 +414,8 @@ object ReceiptOcrExtractor {
 
     private fun extractFeeString(text: String): String? {
         val patterns = listOf(
-            Regex("(?:service\\s*fee|transfer\\s*fee|transaction\\s*fee|fees?|تكلفة\\s*الخدمة|رسوم\\s*التحويل|الرسوم)\\s*[:：]?\\s*(?:$currencyCodeGroup|\\$|€|£)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+\\.[0-9]{2,3})", RegexOption.IGNORE_CASE),
-            Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+\\.[0-9]{2,3})\\s*(?:$currencyCodeGroup|ر\\.?\\s*س\\.?|ج\\.?\\s*س\\.?)\\s*(?:service\\s*fee|fee|تكلفة\\s*الخدمة|رسوم)", RegexOption.IGNORE_CASE)
+            Regex("(?:service[ \\t]*fee|transfer[ \\t]*fee|transaction[ \\t]*fee|fees?|تكلفة[ \\t]*الخدمة|رسوم[ \\t]*التحويل|الرسوم)[ \\t]*[:：]?[ \\t]*(?:$currencyCodeGroup|\\$|€|£)?[ \\t]*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+\\.[0-9]{2,3})", RegexOption.IGNORE_CASE),
+            Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+\\.[0-9]{2,3})[ \\t]*(?:$currencyCodeGroup|${arabicAbbr("ر", "س")}|${arabicAbbr("ج", "س")})[ \\t]*(?:service[ \\t]*fee|fee|تكلفة[ \\t]*الخدمة|رسوم)", RegexOption.IGNORE_CASE)
         )
         for (p in patterns) {
             val candidate = p.find(text)?.groupValues?.getOrNull(1) ?: continue
@@ -422,11 +425,11 @@ object ReceiptOcrExtractor {
     }
 
     private fun extractAmountString(text: String): String? {
-        // 1. Explicitly labeled total/amount (highest priority)
+        // 1. Explicitly labeled total/amount (highest priority; [ \t]* prevents matching across newlines)
         val labeled = listOf(
-            Regex("(?:total\\s*amount|transaction\\s*amount|amount|total|value|المبلغ\\s*الكلي|مبلغ\\s*المعاملة|مبلغ|المبلغ|الإجمالي|اجمالي)\\s*[:：]?\\s*(?:$currencyCodeGroup|\\$|€|£)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
-            Regex("(?:$currencyCodeGroup|\\$|€|£)\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
-            Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)\\s*(?:$currencyCodeGroup|ر\\.?\\s*س\\.?|د\\.?\\s*إ\\.?|ج\\.?\\s*م\\.?|ج\\.?\\s*س\\.?|ريال|درهم|جنيه|دينار)", RegexOption.IGNORE_CASE)
+            Regex("(?:total[ \\t]*amount|transaction[ \\t]*amount|amount|total|value|المبلغ[ \\t]*الكلي|مبلغ[ \\t]*المعاملة|مبلغ|المبلغ|الإجمالي|اجمالي)[ \\t]*[:：]?[ \\t]*(?:$currencyCodeGroup|\\$|€|£)?[ \\t]*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
+            Regex("(?:$currencyCodeGroup|\\$|€|£)[ \\t]*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
+            Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)[ \\t]*(?:$currencyCodeGroup|${arabicAbbr("ر", "س")}|${arabicAbbr("د", "إ")}|${arabicAbbr("ج", "م")}|${arabicAbbr("ج", "س")}|(?<![\\p{L}])(?:ريال|درهم|جنيه|دينار)(?![\\p{L}]))", RegexOption.IGNORE_CASE)
         )
         val currencyMatches = mutableListOf<String>()
         for (i in labeled.indices) {

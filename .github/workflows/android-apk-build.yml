@@ -158,7 +158,11 @@ jobs:
           if ! $GRADLE_CMD --no-daemon --console=plain ":${{ steps.meta.outputs.app_module_name }}:testDebugUnitTest" --stacktrace 2>&1 | tee "$LOG_FILE"; then
             COMPILER_ERRORS=$(grep -E "^e: |^> Task .* FAILED|^.*:[0-9]+: error:|Unresolved reference|Cannot infer|Type mismatch|Argument type mismatch|Compilation error" "$LOG_FILE" | head -n 60 || true)
             FAILURE_BLOCK=$(awk '/^FAILURE: Build failed/{flag=1} flag{print} /^\* Try:/{flag=0}' "$LOG_FILE" | head -n 45 || true)
+            TEST_FAILURES=$(APP_MOD="${{ steps.meta.outputs.app_module_name }}" python3 -c "import glob, os, xml.etree.ElementTree as ET; pat = os.environ['APP_MOD'] + '/build/test-results/testDebugUnitTest/TEST-*.xml'; [print(tc.attrib.get('classname','') + '.' + tc.attrib.get('name','') + ': ' + (f.attrib.get('message','') or '').strip().replace('\n',' ')) for p in sorted(glob.glob(pat)) for tc in ET.parse(p).getroot().findall('testcase') for f in tc.findall('failure')]" 2>/dev/null || true)
             SUMMARY=""
+            if [ -n "$TEST_FAILURES" ]; then
+              SUMMARY="${SUMMARY}--- Failing Unit Tests ---"$'\n'"$TEST_FAILURES"$'\n\n'
+            fi
             if [ -n "$COMPILER_ERRORS" ]; then
               SUMMARY="${SUMMARY}--- Compiler / Task Errors ---"$'\n'"$COMPILER_ERRORS"$'\n\n'
             fi
@@ -177,7 +181,10 @@ jobs:
               echo "$SUMMARY"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
-            FIRST_ERR=$(grep -E "^e: |^.*:[0-9]+: error:" "$LOG_FILE" | head -n 1 || true)
+            FIRST_ERR=$(printf '%s\n' "$TEST_FAILURES" | head -n 1 || true)
+            if [ -z "$FIRST_ERR" ]; then
+              FIRST_ERR=$(grep -E "^e: |^.*:[0-9]+: error:" "$LOG_FILE" | head -n 1 || true)
+            fi
             if [ -z "$FIRST_ERR" ]; then
               FIRST_ERR=$(echo "$FAILURE_BLOCK" | grep -vE "^> (Configure project|Task )" | grep -E "^> |Execution failed|Caused by:" | head -n 1 || true)
             fi
