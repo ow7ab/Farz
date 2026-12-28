@@ -173,6 +173,12 @@ class FarzViewModel @Inject constructor(
         WorkManager.getInstance(context).cancelUniqueWork(ReceiptScanWorker.UNIQUE_WORK_NAME)
     }
 
+    fun seedOfficialReferenceTemplatesIfNeeded() {
+        viewModelScope.launch(Dispatchers.IO) {
+            ReferenceReceiptSeeder.seedIfNeeded(context, templateDao, recognitionEngine)
+        }
+    }
+
     fun triggerScan(fullRescan: Boolean = false, rangeStartSec: Long? = null, rangeEndSec: Long? = null) {
         refreshAccessState()
         if (_accessState.value == GalleryAccessState.DENIED) return
@@ -393,6 +399,85 @@ class FarzViewModel @Inject constructor(
             if (corrections.isNotEmpty()) {
                 transactionDao.insertCorrections(corrections)
             }
+        }
+    }
+
+    /**
+     * Marks an uncertain/possible receipt as confirmed by the user without mutating global
+     * recognition thresholds or other templates. Preserved across future rescans via userOverridden.
+     */
+    fun confirmReceipt(row: ReceiptArchiveRow) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = transactionDao.getTransactionById(row.transactionId) ?: return@launch
+            val now = System.currentTimeMillis()
+            val cleanedMeta = current.missingFieldsCsv
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("reason:") }
+                .joinToString(",")
+            transactionDao.upsertTransaction(
+                current.copy(
+                    isConfirmed = true,
+                    requiresReview = false,
+                    userCorrected = true,
+                    missingFieldsCsv = cleanedMeta,
+                    updatedAt = now
+                )
+            )
+            transactionDao.overrideReceiptStatus(
+                receiptId = row.receiptId,
+                status = RecognitionStatus.HIGH_CONFIDENCE,
+                updatedAt = now
+            )
+            transactionDao.insertCorrections(
+                listOf(
+                    TransactionCorrectionEntity(
+                        id = UUID.randomUUID().toString(),
+                        transactionId = current.id,
+                        fieldName = "recognitionStatus",
+                        oldValue = row.recognitionStatus.name,
+                        newValue = RecognitionStatus.HIGH_CONFIDENCE.name,
+                        correctedAt = now
+                    )
+                )
+            )
+        }
+    }
+
+    /**
+     * Rejects a false positive (non-receipt) locally and permanently excludes it from
+     * financial_transactions views via status = NOT_RECOGNIZED & userOverridden = true.
+     * Deliberately does NOT delete the user's photo and does NOT mutate global model weights.
+     */
+    fun rejectReceiptAsNonReceipt(row: ReceiptArchiveRow) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = transactionDao.getTransactionById(row.transactionId) ?: return@launch
+            val now = System.currentTimeMillis()
+            transactionDao.upsertTransaction(
+                current.copy(
+                    isConfirmed = false,
+                    requiresReview = false,
+                    userCorrected = true,
+                    updatedAt = now
+                )
+            )
+            transactionDao.overrideReceiptStatus(
+                receiptId = row.receiptId,
+                status = RecognitionStatus.NOT_RECOGNIZED,
+                updatedAt = now
+            )
+            transactionDao.insertCorrections(
+                listOf(
+                    TransactionCorrectionEntity(
+                        id = UUID.randomUUID().toString(),
+                        transactionId = current.id,
+                        fieldName = "recognitionStatus",
+                        oldValue = row.recognitionStatus.name,
+                        newValue = RecognitionStatus.NOT_RECOGNIZED.name,
+                        correctedAt = now
+                    )
+                )
+            )
         }
     }
 

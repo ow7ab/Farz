@@ -7,6 +7,13 @@ import java.util.Locale
 
 object DefaultBankProfiles {
     val profiles = listOf(
+        // Sudan wallets & banks (matching provided real reference receipts: Cashi & Bankak/mBOK)
+        BankProfileEntity("bank-bok-bankak", "bankak", "Bank of Khartoum (Bankak)", "بنك الخرطوم (بنكك)", "bank of khartoum,bankak,mbok,bok,بنك الخرطوم,بنكك,حساب بنكك", defaultCurrency = "SDG"),
+        BankProfileEntity("bank-cashi", "cashi", "Cashi", "كاشي", "cashi,كاشي,نقطة كاشي", defaultCurrency = "SDG"),
+        BankProfileEntity("bank-fib-fawry", "fawry_sd", "Faisal Islamic Bank (Fawry)", "بنك فيصل الإسلامي (فوري)", "faisal islamic,fawry,بنك فيصل,فوري", defaultCurrency = "SDG"),
+        BankProfileEntity("bank-onb", "onb", "Omdurman National Bank", "بنك أمدرمان الوطني", "omdurman national,onb,ocash,أمدرمان الوطني,أوكاش", defaultCurrency = "SDG"),
+        BankProfileEntity("bank-syberpay", "syberpay", "SyberPay", "سايبر باي", "syberpay,سايبر باي", defaultCurrency = "SDG"),
+        // Regional MENA & international banks/wallets
         BankProfileEntity("bank-alrajhi", "alrajhi", "Al Rajhi Bank", "مصرف الراجحي", "al rajhi,alrajhi,مصرف الراجحي,الراجحي", defaultCurrency = "SAR"),
         BankProfileEntity("bank-snb", "snb", "SNB AlAhli", "البنك الأهلي السعودي", "snb,alahli,ncb,الأهلي السعودي,البنك الأهلي", defaultCurrency = "SAR"),
         BankProfileEntity("bank-riyad", "riyad", "Riyad Bank", "بنك الرياض", "riyad bank,بنك الرياض", defaultCurrency = "SAR"),
@@ -20,15 +27,43 @@ object DefaultBankProfiles {
         BankProfileEntity("bank-cib", "cib", "CIB Egypt", "البنك التجاري الدولي CIB", "cib,التجاري الدولي", defaultCurrency = "EGP"),
         BankProfileEntity("bank-nbe", "nbe", "National Bank of Egypt", "البنك الأهلي المصري", "nbe,national bank of egypt,الأهلي المصري", defaultCurrency = "EGP"),
         BankProfileEntity("bank-instapay", "instapay", "InstaPay", "إنستا باي", "instapay,إنستا باي,انستا باي", defaultCurrency = "EGP"),
+        BankProfileEntity("bank-zaincash", "zaincash", "Zain Cash", "زين كاش", "zain cash,zaincash,زين كاش", defaultCurrency = "JOD"),
         BankProfileEntity("bank-revolut", "revolut", "Revolut", "ريفولت", "revolut", defaultCurrency = "USD"),
         BankProfileEntity("bank-wise", "wise", "Wise", "وايز", "wise,transferwise", defaultCurrency = "USD")
     )
 }
 
+/**
+ * Structured, independent financial evidence signals used to separate genuine
+ * transfer receipts from ordinary photos, chat screenshots, ads, and random documents.
+ */
+data class FinancialEvidenceReport(
+    val hasMonetaryAmount: Boolean,
+    val hasCurrency: Boolean,
+    val hasDate: Boolean,
+    val hasTime: Boolean,
+    val hasIdentifier: Boolean,
+    val hasAccountOrParty: Boolean,
+    val hasFeeField: Boolean,
+    val hasStatusKeyword: Boolean,
+    val hasBankOrWalletMatch: Boolean,
+    val semanticCategoryCount: Int,
+    val financialFieldCount: Int,
+    val negativeContextHits: Int,
+    val semanticScore: Float,
+    val structureFieldScore: Float,
+    val coherenceScore: Float,
+    val hasMinimumReceiptEvidence: Boolean,
+    val hasConfirmedReceiptEvidence: Boolean,
+    val reviewReasons: List<String>
+)
+
 data class ExtractedReceiptData(
     val bankName: String?,
     val referenceNumber: String?,
+    val transactionId: String? = null,
     val amountMinor: Long?,
+    val feeMinor: Long? = null,
     val currencyDecimals: Int,
     val currency: String?,
     val transactionDate: String?, // ISO yyyy-MM-dd ONLY from receipt text, never image creation date
@@ -42,12 +77,14 @@ data class ExtractedReceiptData(
     val transactionStatus: String?,
     val rawOcrText: String,
     val missingFields: List<String>,
-    val hasStrongReceiptSignals: Boolean
+    val hasStrongReceiptSignals: Boolean,
+    val evidence: FinancialEvidenceReport,
+    val reviewReasons: List<String> = evidence.reviewReasons
 )
 
 /**
- * Stage B financial OCR extractor.
- * Never fabricates missing amounts, currencies, or transaction dates.
+ * Multi-signal bilingual (Arabic + English) financial receipt OCR extractor and semantic evaluator.
+ * Strictly preserves missing values as null — never invents amounts, currencies, dates, or names.
  */
 object ReceiptOcrExtractor {
 
@@ -59,14 +96,61 @@ object ReceiptOcrExtractor {
         '٫' to '.', '٬' to ','
     )
 
-    private val receiptKeywords = listOf(
-        "transfer", "receipt", "transaction", "reference", "ref", "rrn", "iban", "beneficiary",
-        "amount", "total", "status", "completed", "successful", "sender", "recipient", "from", "to",
-        "حوالة", "إيصال", "ايصال", "عملية", "المرجع", "رقم العملية", "مبلغ", "المبلغ", "إجمالي",
-        "تم التحويل", "ناجحة", "مكتملة", "المرسل", "المستفيد", "من حساب", "إلى حساب", "آيبان"
+    // Independent semantic categories (multiple categories required; one repeated word is NOT enough)
+    private val categoryStatus = listOf(
+        "عملية ناجحة", "تم التحويل بنجاح", "تحويل ناجح", "تم الدفع بنجاح", "ناجحة", "مكتملة", "تم التنفيذ",
+        "successful transaction", "transfer successful", "payment successful", "transaction completed",
+        "payment completed", "completed", "succeeded", "executed", "confirmed"
+    )
+    private val categoryTxType = listOf(
+        "تحويلات", "تحويل", "حوالة", "تغذية حساب", "إيصال", "ايصال", "نسخة الزبون", "سداد", "إيداع", "سحب",
+        "bank transfer", "transfer confirmation", "transfer receipt", "transaction receipt",
+        "transfer", "receipt", "payment confirmation", "cash in", "top up", "wire", "deposit"
+    )
+    private val categoryIdentifiers = listOf(
+        "رقم العملية", "رقم كاشي المرجعي", "رقم المرجع", "المرجع", "رقم الحوالة",
+        "transaction id", "transaction number", "transaction ref", "transaction reference",
+        "reference number", "reference no", "txn id", "ref no", "rrn", "utr", "receipt no"
+    )
+    private val categoryAmountFee = listOf(
+        "مبلغ المعاملة", "المبلغ الكلي", "المبلغ", "مبلغ", "تكلفة الخدمة", "رسوم التحويل", "رسوم", "الإجمالي", "اجمالي",
+        "transaction amount", "total amount", "amount", "service fee", "transfer fee", "fees", "fee", "total"
+    )
+    private val categoryAccountsParty = listOf(
+        "من حساب", "الى حساب", "إلى حساب", "رقم حساب المستلم", "رقم حساب نقطة", "حساب المرسل", "حساب المستفيد",
+        "اسم العميل", "إسم المرسل اليه", "اسم المرسل إليه", "اسم المرسل", "المستفيد", "المستلم", "المرسل",
+        "from account", "to account", "source account", "destination account", "beneficiary",
+        "sender", "receiver", "recipient", "customer name", "account number", "iban"
+    )
+    private val categoryDateTime = listOf(
+        "التاريخ و الزمن", "التاريخ والوقت", "التاريخ", "الوقت", "الزمن",
+        "date and time", "date & time", "transaction date", "date/time", "date", "time"
+    )
+    private val categoryControlsFooter = listOf(
+        "طريقه الدفع", "طريقة الدفع", "اسم الخدمة", "خدمة عملاء", "لا تدفع أكثر من قيمة الإيصال",
+        "تحميل", "طباعة", "مشاركة", "موافق", "رقم الموبايل", "التعليق",
+        "payment method", "service name", "service description", "customer copy", "download", "print"
     )
 
+    // Negative context cues indicating chat, social media, browser, developer logs, or unrelated apps
+    private val negativeContextTerms = listOf(
+        "whatsapp", "telegram", "snapchat", "instagram", "facebook", "tiktok", "youtube", "twitter",
+        "typing...", "online now", "last seen", "forwarded", "unread messages", "sent a photo",
+        "followers", "following", "retweet", "subscribe", "add a comment", "view all comments", "write a comment",
+        "reels", "stories",
+        "github.com", "github", "gradle", "build failed", "stack trace", "exception", "compiledebug",
+        "org.gradle", "process completed with exit code", "workflow", "lockfile", "actions/upload",
+        "chrome", "http://", "https://", "www.", "wi-fi", "bluetooth", "airplane mode",
+        "متصل الآن", "يكتب الآن", "آخر ظهور", "رسائل غير مقروءة", "تمت إعادة التوجيه", "إعجاب",
+        "أضف تعليق", "عرض كل التعليقات", "متابع"
+    )
+
+    private val receiptKeywords = (
+        categoryStatus + categoryTxType + categoryIdentifiers + categoryAmountFee + categoryAccountsParty
+        ).distinct()
+
     private val currencies = listOf(
+        Regex("\\bSDG\\b|ج\\.?\\s*س\\.?|جنيه\\s*سوداني|سوداني", RegexOption.IGNORE_CASE) to "SDG",
         Regex("\\bSAR\\b|ر\\.?\\s*س\\.?|ريال\\s*سعودي|ريال", RegexOption.IGNORE_CASE) to "SAR",
         Regex("\\bAED\\b|د\\.?\\s*إ\\.?|درهم", RegexOption.IGNORE_CASE) to "AED",
         Regex("\\bKWD\\b|د\\.?\\s*ك\\.?|دينار\\s*كويتي", RegexOption.IGNORE_CASE) to "KWD",
@@ -74,7 +158,12 @@ object ReceiptOcrExtractor {
         Regex("\\bOMR\\b|ر\\.?\\s*ع\\.?|ريال\\s*عماني", RegexOption.IGNORE_CASE) to "OMR",
         Regex("\\bJOD\\b|د\\.?\\s*أ\\.?|دينار\\s*أردني", RegexOption.IGNORE_CASE) to "JOD",
         Regex("\\bQAR\\b|ر\\.?\\s*ق\\.?|ريال\\s*قطري", RegexOption.IGNORE_CASE) to "QAR",
-        Regex("\\bEGP\\b|ج\\.?\\s*م\\.?|جنيه", RegexOption.IGNORE_CASE) to "EGP",
+        Regex("\\bEGP\\b|ج\\.?\\s*م\\.?|جنيه\\s*مصري|جنيه", RegexOption.IGNORE_CASE) to "EGP",
+        Regex("\\bIQD\\b|د\\.?\\s*ع\\.?|دينار\\s*عراقي", RegexOption.IGNORE_CASE) to "IQD",
+        Regex("\\bMAD\\b|د\\.?\\s*م\\.?|درهم\\s*مغربي", RegexOption.IGNORE_CASE) to "MAD",
+        Regex("\\bTND\\b|د\\.?\\s*ت\\.?|دينار\\s*تونسي", RegexOption.IGNORE_CASE) to "TND",
+        Regex("\\bLYD\\b|د\\.?\\s*ل\\.?|دينار\\s*ليبي", RegexOption.IGNORE_CASE) to "LYD",
+        Regex("\\bYER\\b|ر\\.?\\s*ي\\.?|ريال\\s*يمني", RegexOption.IGNORE_CASE) to "YER",
         Regex("\\bUSD\\b|\\$|دولار", RegexOption.IGNORE_CASE) to "USD",
         Regex("\\bEUR\\b|€|يورو", RegexOption.IGNORE_CASE) to "EUR",
         Regex("\\bGBP\\b|£|جنيه\\s*استرليني", RegexOption.IGNORE_CASE) to "GBP"
@@ -95,6 +184,8 @@ object ReceiptOcrExtractor {
         "dec" to "12", "december" to "12", "ديسمبر" to "12"
     )
 
+    private val currencyCodeGroup = "SDG|SAR|AED|KWD|BHD|OMR|JOD|QAR|EGP|IQD|MAD|TND|LYD|YER|USD|EUR|GBP"
+
     fun normalizeDigits(text: String): String = buildString(text.length) {
         for (ch in text) append(digitMap[ch] ?: ch)
     }
@@ -102,8 +193,29 @@ object ReceiptOcrExtractor {
     fun receiptKeywordScore(rawText: String): Float {
         if (rawText.isBlank()) return 0f
         val lower = normalizeDigits(rawText).lowercase(Locale.US)
+        val categories = countSemanticCategories(lower)
         val hits = receiptKeywords.count { lower.contains(it) }
-        return (hits / 5f).coerceIn(0f, 1f)
+        val catScore = categories / 4f
+        val hitScore = hits / 6f
+        return (catScore * 0.65f + hitScore * 0.35f).coerceIn(0f, 1f)
+    }
+
+    private fun countSemanticCategories(lower: String): Int {
+        var count = 0
+        if (categoryStatus.any { lower.contains(it) }) count++
+        if (categoryTxType.any { lower.contains(it) }) count++
+        if (categoryIdentifiers.any { lower.contains(it) }) count++
+        if (categoryAmountFee.any { lower.contains(it) }) count++
+        if (categoryAccountsParty.any { lower.contains(it) }) count++
+        if (categoryDateTime.any { lower.contains(it) }) count++
+        if (categoryControlsFooter.any { lower.contains(it) }) count++
+        return count
+    }
+
+    fun countNegativeContextHits(rawText: String): Int {
+        if (rawText.isBlank()) return 0
+        val lower = normalizeDigits(rawText).lowercase(Locale.US)
+        return negativeContextTerms.count { lower.contains(it) }
     }
 
     fun extract(
@@ -122,38 +234,159 @@ object ReceiptOcrExtractor {
         val bankName = matchedTemplate?.bankName?.takeIf { it.isNotBlank() }
             ?: matchedProfile?.displayName
 
-        val currency = currencies.firstOrNull { it.first.containsMatchIn(normalized) }?.second
-            ?: matchedProfile?.defaultCurrency?.takeIf { hasAmountHint(normalized) }
+        val detectedCurrency = currencies.firstOrNull { it.first.containsMatchIn(normalized) }?.second
+        val currency = detectedCurrency
+            ?: matchedProfile?.defaultCurrency?.takeIf { hasAmountHint(normalized) || extractAmountString(normalized) != null }
         val decimals = MoneyUtils.decimalsFor(currency)
+
         val amountStr = extractAmountString(normalized)
         val amountMinor = MoneyUtils.parseToMinorUnits(amountStr, currency)
-        val referenceNumber = extractReference(normalized)
+        val feeStr = extractFeeString(normalized)
+        val feeMinor = MoneyUtils.parseToMinorUnits(feeStr, currency)
+
+        val extractedTxId = extractTransactionId(normalized)
+        val extractedRef = extractReference(normalized)
+        val referenceNumber = extractedRef ?: extractedTxId
         val transactionDate = extractDate(normalized)
         val transactionTime = extractTime(normalized)
-        val senderAccount = extractLabeledAccount(normalized, listOf("from account", "sender account", "من حساب", "حساب المرسل"))
-        val recipientAccount = extractLabeledAccount(normalized, listOf("to account", "beneficiary account", "recipient account", "إلى حساب", "الى حساب", "حساب المستفيد"))
+
+        val spacedAccounts = extractSpaced16DigitAccounts(normalized)
+        val senderAccount = extractLabeledAccount(
+            normalized,
+            listOf("from account", "source account", "sender account", "من حساب", "حساب المرسل")
+        ) ?: spacedAccounts.getOrNull(0)
+        val recipientAccount = extractLabeledAccount(
+            normalized,
+            listOf(
+                "to account", "destination account", "beneficiary account", "recipient account",
+                "إلى حساب", "الى حساب", "حساب المستفيد", "رقم حساب المستلم", "رقم حساب نقطة كاشي", "رقم حساب نقطة"
+            )
+        ) ?: spacedAccounts.getOrNull(1)
             ?: extractFallbackMaskedAccount(normalized)
-        val senderName = extractLabeledValue(normalized, listOf("sender", "from", "المرسل", "اسم المرسل", "من"))
-        val recipientName = extractLabeledValue(normalized, listOf("recipient", "beneficiary", "to", "المستفيد", "اسم المستفيد", "إلى", "الى"))
+
+        val senderName = extractLabeledValue(
+            normalized,
+            listOf("sender name", "sender", "customer name", "from", "اسم العميل", "المرسل", "اسم المرسل", "من")
+        )
+        val recipientName = extractLabeledValue(
+            normalized,
+            listOf(
+                "recipient name", "recipient", "beneficiary", "receiver", "to",
+                "إسم المرسل اليه", "اسم المرسل إليه", "اسم المرسل اليه", "المستفيد", "اسم المستفيد", "إلى", "الى"
+            )
+        )
         val status = extractStatus(normalized)
         val direction = detectDirection(lower, matchedTemplate, matchedProfile)
         val txType = detectTransactionType(lower)
 
         val missing = mutableListOf<String>()
-        if (bankName.isNullOrBlank()) missing += "bank"
-        if (amountMinor == null) missing += "amount"
-        if (currency.isNullOrBlank()) missing += "currency"
-        if (transactionDate.isNullOrBlank()) missing += "date"
-        if (direction == TransactionDirection.UNKNOWN) missing += "direction"
+        if (bankName.isNullOrBlank()) missing.add("bank")
+        if (amountMinor == null) missing.add("amount")
+        if (currency.isNullOrBlank()) missing.add("currency")
+        if (transactionDate.isNullOrBlank()) missing.add("date")
+        if (direction == TransactionDirection.UNKNOWN) missing.add("direction")
 
-        val keywordHits = receiptKeywords.count { lower.contains(it) }
-        val hasStrongSignals = keywordHits >= 2 ||
-            (amountMinor != null && (referenceNumber != null || bankName != null || transactionDate != null))
+        // Build independent financial evidence report
+        val semanticCategories = countSemanticCategories(lower)
+        val negativeHits = countNegativeContextHits(normalized)
+        val hasMonetaryAmount = amountMinor != null
+        val hasCurrency = !currency.isNullOrBlank()
+        val hasDate = !transactionDate.isNullOrBlank()
+        val hasTime = !transactionTime.isNullOrBlank()
+        val hasIdentifier = !referenceNumber.isNullOrBlank() || !extractedTxId.isNullOrBlank()
+        val hasAccountOrParty = !senderAccount.isNullOrBlank() ||
+            !recipientAccount.isNullOrBlank() ||
+            !senderName.isNullOrBlank() ||
+            !recipientName.isNullOrBlank()
+        val hasFeeField = feeMinor != null
+        val hasStatusKeyword = status != null
+        val hasBankOrWalletMatch = matchedProfile != null ||
+            (matchedTemplate != null && lower.contains(matchedTemplate.bankName.lowercase(Locale.US)))
+
+        var fieldCount = 0
+        if (hasMonetaryAmount) fieldCount++
+        if (hasCurrency) fieldCount++
+        if (hasDate) fieldCount++
+        if (hasTime) fieldCount++
+        if (hasIdentifier) fieldCount++
+        if (hasAccountOrParty) fieldCount++
+        if (hasFeeField) fieldCount++
+        if (hasStatusKeyword) fieldCount++
+        if (hasBankOrWalletMatch) fieldCount++
+
+        val semanticScore = (
+            (semanticCategories / 4f).coerceIn(0f, 1f) * 0.65f +
+                (if (hasBankOrWalletMatch) 0.25f else 0f) +
+                (if (hasStatusKeyword) 0.10f else 0f)
+            ).coerceIn(0f, 1f)
+
+        val structureFieldScore = (
+            (if (hasMonetaryAmount) 0.28f else 0f) +
+                (if (hasDate) 0.18f else 0f) +
+                (if (hasIdentifier) 0.18f else 0f) +
+                (if (hasAccountOrParty) 0.16f else 0f) +
+                (if (hasCurrency) 0.12f else 0f) +
+                (if (hasTime) 0.04f else 0f) +
+                (if (hasFeeField) 0.04f else 0f)
+            ).coerceIn(0f, 1f)
+
+        val coherenceRaw = semanticScore * 0.45f + structureFieldScore * 0.55f
+        val negMult = if (negativeHits >= 2) 0.25f else if (negativeHits == 1) 0.65f else 1.0f
+        val coherenceScore = (coherenceRaw * negMult).coerceIn(0f, 1f)
+
+        // Strict evidence gates (never accept a single number, single word, or social/code screenshot)
+        val hasMinimumReceiptEvidence = negativeHits < 2 && (
+            (hasMonetaryAmount && (hasDate || hasIdentifier || hasAccountOrParty || hasBankOrWalletMatch)) ||
+                (semanticCategories >= 2 && (hasMonetaryAmount || hasIdentifier || hasDate)) ||
+                (fieldCount >= 3 && (hasDate || hasIdentifier || hasAccountOrParty))
+            )
+
+        // Confirmed evidence supports BOTH full bilingual OCR AND Latin-ML-Kit-on-Arabic receipts
+        // (e.g. Cashi: Cashi + 100,000.00 SDG + 28/12/2026 + 17:48:48 + 1916462969-869000856,
+        //  Bankak: 20241497941 + 28-Dec-2026 + 17:17:01 + two 16-digit accounts + 2,500,000.00)
+        val hasConfirmedReceiptEvidence = negativeHits < 2 && (
+            (hasMonetaryAmount && (hasDate || hasIdentifier) && (hasAccountOrParty || hasBankOrWalletMatch || semanticCategories >= 2)) ||
+                (hasMonetaryAmount && hasDate && hasTime && (hasIdentifier || hasAccountOrParty)) ||
+                (fieldCount >= 4 && hasMonetaryAmount && hasCurrency)
+            )
+
+        val reviewReasons = mutableListOf<String>()
+        if (negativeHits > 0) reviewReasons.add("negative_context_warning")
+        if (!hasMonetaryAmount) reviewReasons.add("missing_amount")
+        if (!hasCurrency) reviewReasons.add("missing_currency")
+        if (!hasDate) reviewReasons.add("missing_date")
+        if (!hasIdentifier) reviewReasons.add("missing_identifier")
+        if (direction == TransactionDirection.UNKNOWN) reviewReasons.add("missing_direction")
+        if (semanticCategories < 2 && hasMonetaryAmount && hasDate) reviewReasons.add("arabic_ocr_limited")
+        if (!hasConfirmedReceiptEvidence && hasMinimumReceiptEvidence) reviewReasons.add("partial_financial_fields")
+
+        val evidence = FinancialEvidenceReport(
+            hasMonetaryAmount = hasMonetaryAmount,
+            hasCurrency = hasCurrency,
+            hasDate = hasDate,
+            hasTime = hasTime,
+            hasIdentifier = hasIdentifier,
+            hasAccountOrParty = hasAccountOrParty,
+            hasFeeField = hasFeeField,
+            hasStatusKeyword = hasStatusKeyword,
+            hasBankOrWalletMatch = hasBankOrWalletMatch,
+            semanticCategoryCount = semanticCategories,
+            financialFieldCount = fieldCount,
+            negativeContextHits = negativeHits,
+            semanticScore = semanticScore,
+            structureFieldScore = structureFieldScore,
+            coherenceScore = coherenceScore,
+            hasMinimumReceiptEvidence = hasMinimumReceiptEvidence,
+            hasConfirmedReceiptEvidence = hasConfirmedReceiptEvidence,
+            reviewReasons = reviewReasons
+        )
 
         return ExtractedReceiptData(
             bankName = bankName,
             referenceNumber = referenceNumber,
+            transactionId = extractedTxId,
             amountMinor = amountMinor,
+            feeMinor = feeMinor,
             currencyDecimals = decimals,
             currency = currency,
             transactionDate = transactionDate,
@@ -167,18 +400,19 @@ object ReceiptOcrExtractor {
             transactionStatus = status,
             rawOcrText = rawOcrText,
             missingFields = missing,
-            hasStrongReceiptSignals = hasStrongSignals
+            hasStrongReceiptSignals = hasConfirmedReceiptEvidence,
+            evidence = evidence,
+            reviewReasons = reviewReasons
         )
     }
 
     private fun hasAmountHint(text: String): Boolean =
-        Regex("(?:amount|total|المبلغ|مبلغ|إجمالي)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        Regex("(?:amount|total|مبلغ|المبلغ|إجمالي|مبلغ\\s*المعاملة|المبلغ\\s*الكلي)", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
-    private fun extractAmountString(text: String): String? {
+    private fun extractFeeString(text: String): String? {
         val patterns = listOf(
-            Regex("(?:amount|total|value|مبلغ|المبلغ|الإجمالي|اجمالي)\\s*[:：]?\\s*(?:SAR|AED|KWD|BHD|OMR|JOD|QAR|EGP|USD|EUR|GBP|\\$|€|£)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
-            Regex("(?:SAR|AED|KWD|BHD|OMR|JOD|QAR|EGP|USD|EUR|GBP|\\$|€|£)\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
-            Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)\\s*(?:SAR|AED|KWD|BHD|OMR|JOD|QAR|EGP|USD|EUR|GBP|ر\\.?\\s*س\\.?|د\\.?\\s*إ\\.?|ج\\.?\\s*م\\.?|ريال|درهم|جنيه|دينار)", RegexOption.IGNORE_CASE)
+            Regex("(?:service\\s*fee|transfer\\s*fee|transaction\\s*fee|fees?|تكلفة\\s*الخدمة|رسوم\\s*التحويل|الرسوم)\\s*[:：]?\\s*(?:$currencyCodeGroup|\\$|€|£)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+\\.[0-9]{2,3})", RegexOption.IGNORE_CASE),
+            Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+\\.[0-9]{2,3})\\s*(?:$currencyCodeGroup|ر\\.?\\s*س\\.?|ج\\.?\\s*س\\.?)\\s*(?:service\\s*fee|fee|تكلفة\\s*الخدمة|رسوم)", RegexOption.IGNORE_CASE)
         )
         for (p in patterns) {
             val candidate = p.find(text)?.groupValues?.getOrNull(1) ?: continue
@@ -187,9 +421,74 @@ object ReceiptOcrExtractor {
         return null
     }
 
-    private fun extractReference(text: String): String? =
-        Regex("(?:ref(?:erence|\\.)?(?:\\s*(?:no|number|#))?|txn(?:\\s*id)?|transaction\\s*(?:id|no)|rrn|المرجع|رقم\\s*(?:العملية|المرجع|الحوالة))\\s*[:：#]?\\s*([A-Z0-9-]{5,32})", RegexOption.IGNORE_CASE)
+    private fun extractAmountString(text: String): String? {
+        // 1. Explicitly labeled total/amount (highest priority)
+        val labeled = listOf(
+            Regex("(?:total\\s*amount|transaction\\s*amount|amount|total|value|المبلغ\\s*الكلي|مبلغ\\s*المعاملة|مبلغ|المبلغ|الإجمالي|اجمالي)\\s*[:：]?\\s*(?:$currencyCodeGroup|\\$|€|£)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
+            Regex("(?:$currencyCodeGroup|\\$|€|£)\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)", RegexOption.IGNORE_CASE),
+            Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?)\\s*(?:$currencyCodeGroup|ر\\.?\\s*س\\.?|د\\.?\\s*إ\\.?|ج\\.?\\s*م\\.?|ج\\.?\\s*س\\.?|ريال|درهم|جنيه|دينار)", RegexOption.IGNORE_CASE)
+        )
+        val currencyMatches = mutableListOf<String>()
+        for (i in labeled.indices) {
+            if (i == 0) {
+                val m = labeled[i].find(text)?.groupValues?.getOrNull(1)
+                if (!m.isNullOrBlank()) return m
+            } else {
+                labeled[i].findAll(text).forEach { match ->
+                    val v = match.groupValues.getOrNull(1)
+                    if (!v.isNullOrBlank()) currencyMatches.add(v)
+                }
+            }
+        }
+        if (currencyMatches.isNotEmpty()) {
+            // Prefer largest positive monetary value (so Cashi 100,000.00 beats fee 0.00)
+            val nonZero = currencyMatches.filter {
+                (it.replace(",", "").toDoubleOrNull() ?: 0.0) > 0.0
+            }
+            if (nonZero.isNotEmpty()) {
+                return nonZero.maxByOrNull { it.replace(",", "").toDoubleOrNull() ?: 0.0 }
+            }
+            return currencyMatches.first()
+        }
+
+        // 2. Fallback for Arabic-label-only receipts read by Latin ML Kit (e.g. Bankak "2,500,000.00")
+        val formattedStandalone = Regex("(?<!\\d)([1-9][0-9]{0,2}(?:,[0-9]{3})+\\.[0-9]{2,3})(?!\\d)")
+            .findAll(text)
+            .map { it.groupValues[1] }
+            .toList()
+        if (formattedStandalone.isNotEmpty()) {
+            return formattedStandalone.maxByOrNull { it.replace(",", "").toDoubleOrNull() ?: 0.0 }
+        }
+        return null
+    }
+
+    private fun extractTransactionId(text: String): String? {
+        val labeled = Regex("(?:txn(?:\\s*id)?|transaction\\s*(?:id|no|number)|رقم\\s*(?:العملية|الحوالة))\\s*[:：#]?\\s*([A-Z0-9-]{6,32})", RegexOption.IGNORE_CASE)
             .find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (!labeled.isNullOrBlank()) return labeled
+
+        // Fallback: standalone 9–14 digit transaction number (e.g. Bankak 20241497941) when receipt has date or accounts
+        val hasReceiptContext = extractDate(text) != null || extractSpaced16DigitAccounts(text).isNotEmpty()
+        if (hasReceiptContext) {
+            val candidates = Regex("(?<!\\d)(?!249|00249|01[0-9]|09[0-9])([0-9]{9,14})(?!\\d)")
+                .findAll(text)
+                .map { it.groupValues[1] }
+                .toList()
+            if (candidates.isNotEmpty()) return candidates.first()
+        }
+        return null
+    }
+
+    private fun extractReference(text: String): String? {
+        val labeled = Regex("(?:ref(?:erence|\\.)?(?:\\s*(?:no|number|#))?|rrn|utr|المرجع|رقم\\s*(?:كاشي\\s*)?المرجعي?)\\s*[:：#]?\\s*([A-Z0-9-]{5,32})", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (!labeled.isNullOrBlank()) return labeled
+
+        // Fallback: hyphenated long reference ID (e.g. Cashi "1916462969-869000856")
+        val hyphenRef = Regex("(?<!\\d)([0-9]{6,14}-[0-9]{6,14})(?!\\d)")
+            .find(text)?.groupValues?.getOrNull(1)?.trim()
+        return hyphenRef
+    }
 
     fun extractDate(text: String): String? {
         // yyyy-MM-dd or yyyy/MM/dd
@@ -200,18 +499,25 @@ object ReceiptOcrExtractor {
         Regex("\\b(0?[1-9]|[12]\\d|3[01])[/-](0?[1-9]|1[0-2])[/-](20\\d{2})\\b").find(text)?.let { m ->
             return "${m.groupValues[3]}-${m.groupValues[2].padStart(2, '0')}-${m.groupValues[1].padStart(2, '0')}"
         }
-        // dd MMM yyyy (English/Arabic month names)
-        Regex("\\b(0?[1-9]|[12]\\d|3[01])\\s+([A-Za-z\\u0600-\\u06FF]+)\\s+(20\\d{2})\\b").find(text)?.let { m ->
+        // dd MMM yyyy OR dd-MMM-yyyy (e.g., "28-Dec-2026" on Bankak/mBOK receipts!)
+        Regex("\\b(0?[1-9]|[12]\\d|3[01])[\\s/-]+([A-Za-z\\u0600-\\u06FF]{3,12})[\\s/-]+(20\\d{2})\\b").find(text)?.let { m ->
             val month = monthMap[m.groupValues[2].lowercase(Locale.US)]
             if (month != null) {
                 return "${m.groupValues[3]}-$month-${m.groupValues[1].padStart(2, '0')}"
+            }
+        }
+        // MMM dd, yyyy (e.g., "Dec 28, 2026")
+        Regex("\\b([A-Za-z]{3,9})\\s+(0?[1-9]|[12]\\d|3[01]),?\\s+(20\\d{2})\\b").find(text)?.let { m ->
+            val month = monthMap[m.groupValues[1].lowercase(Locale.US)]
+            if (month != null) {
+                return "${m.groupValues[3]}-$month-${m.groupValues[2].padStart(2, '0')}"
             }
         }
         return null
     }
 
     private fun extractTime(text: String): String? {
-        val m = Regex("\\b([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s*(AM|PM|صباحاً|صباحا|مساءً|مساء))?\\b", RegexOption.IGNORE_CASE).find(text)
+        val m = Regex("\\b([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?(?:\\s*(AM|PM|صباحاً|صباحا|مساءً|مساء))?\\b", RegexOption.IGNORE_CASE).find(text)
             ?: return null
         var h = m.groupValues[1].toIntOrNull() ?: return null
         val min = m.groupValues[2]
@@ -222,7 +528,7 @@ object ReceiptOcrExtractor {
     }
 
     private fun extractStatus(text: String): String? = when {
-        Regex("(completed|successful|executed|paid|مكتملة|ناجحة|تم التنفيذ|تم التحويل)", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "COMPLETED"
+        Regex("(completed|successful|succeeded|executed|paid|مكتملة|ناجحة|تم التنفيذ|تم التحويل|عملية ناجحة)", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "COMPLETED"
         Regex("(pending|processing|قيد التنفيذ|قيد المعالجة)", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "PENDING"
         Regex("(failed|rejected|cancelled|فشلت|مرفوضة|ملغاة)", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "FAILED"
         else -> null
@@ -230,6 +536,7 @@ object ReceiptOcrExtractor {
 
     private fun detectTransactionType(lower: String): String = when {
         Regex("(salary|راتب)").containsMatchIn(lower) -> "SALARY"
+        Regex("(تغذية\\s*حساب|cash\\s*in|top\\s*up)").containsMatchIn(lower) -> "WALLET_TOPUP"
         Regex("(sadad|bill|فاتورة|سداد)").containsMatchIn(lower) -> "BILL_PAYMENT"
         Regex("(purchase|pos|شراء)").containsMatchIn(lower) -> "PURCHASE"
         Regex("(deposit|إيداع|ايداع)").containsMatchIn(lower) -> "DEPOSIT"
@@ -242,13 +549,12 @@ object ReceiptOcrExtractor {
         template: ReceiptTemplateEntity?,
         profile: BankProfileEntity?
     ): TransactionDirection {
-        // Explicit user-configured template direction takes highest priority
         if (template != null && template.direction != TransactionDirection.UNKNOWN) {
             return template.direction
         }
 
-        val incomingRegex = Regex("(incoming\\s*transfer|money\\s*received|received\\s*from|credited|deposit|حوالة\\s*واردة|تم\\s*استلام|استلام\\s*مبلغ|إضافة\\s*مبلغ|إيداع)", RegexOption.IGNORE_CASE)
-        val outgoingRegex = Regex("(outgoing\\s*transfer|money\\s*sent|you\\s*sent|transfer\\s*to|paid\\s*to|debited|bill\\s*payment|purchase|حوالة\\s*صادرة|تم\\s*تحويل|تحويل\\s*إلى|سداد|شراء|خصم)", RegexOption.IGNORE_CASE)
+        val incomingRegex = Regex("(incoming\\s*transfer|money\\s*received|received\\s*from|credited|deposit|cash\\s*in|top\\s*up|تغذية\\s*حساب|حوالة\\s*واردة|تم\\s*استلام|استلام\\s*مبلغ|إضافة\\s*مبلغ|إيداع)", RegexOption.IGNORE_CASE)
+        val outgoingRegex = Regex("(outgoing\\s*transfer|money\\s*sent|you\\s*sent|transfer\\s*to|paid\\s*to|debited|bill\\s*payment|purchase|حوالة\\s*صادرة|تم\\s*تحويل|تحويل\\s*إلى|تحويلات|سداد|شراء|خصم)", RegexOption.IGNORE_CASE)
 
         val hasIn = incomingRegex.containsMatchIn(lower) ||
             (profile?.incomingKeywordsCsv?.split(",")?.any { it.isNotBlank() && lower.contains(it.trim().lowercase(Locale.US)) } == true)
@@ -271,9 +577,19 @@ object ReceiptOcrExtractor {
         return null
     }
 
+    private fun extractSpaced16DigitAccounts(text: String): List<String> =
+        Regex("(?<!\\d)(\\d{4}\\s\\d{4}\\s\\d{4}\\s\\d{4})(?!\\d)")
+            .findAll(text)
+            .map { it.groupValues[1].trim() }
+            .distinct()
+            .toList()
+
     private fun extractLabeledAccount(text: String, labels: List<String>): String? {
         for (label in labels) {
-            val regex = Regex("${Regex.escape(label)}\\s*[:：]?\\s*([A-Z]{2}[0-9]{2}[A-Z0-9]{8,28}|\\*{2,}[0-9]{3,8}|[0-9]{6,20})", RegexOption.IGNORE_CASE)
+            val regex = Regex(
+                "${Regex.escape(label)}\\s*[:：]?\\s*([A-Z]{2}[0-9]{2}[A-Z0-9]{8,28}|\\d{4}\\s\\d{4}\\s\\d{4}\\s\\d{4}|\\*{2,}[0-9]{3,8}|[0-9]{6,20})",
+                RegexOption.IGNORE_CASE
+            )
             val match = regex.find(text)?.groupValues?.getOrNull(1)?.trim()
             if (!match.isNullOrBlank()) return match
         }

@@ -135,6 +135,7 @@ fun FarzApp(viewModel: FarzViewModel) {
 
     LaunchedEffect(Unit) {
         viewModel.refreshAccessState()
+        viewModel.seedOfficialReferenceTemplatesIfNeeded()
     }
 
     val navigateTo: (FarzScreen) -> Unit = { screen ->
@@ -1271,6 +1272,30 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
     }
 }
 
+private fun formatReviewReasons(missingFieldsCsv: String, isArabic: Boolean): List<String> {
+    if (missingFieldsCsv.isBlank()) return emptyList()
+    return missingFieldsCsv.split(",")
+        .map { it.trim() }
+        .filter { it.startsWith("reason:") }
+        .mapNotNull { token ->
+            when (token.removePrefix("reason:")) {
+                "arabic_ocr_limited" -> if (isArabic) "دقة قراءة النص العربي محدودة محلياً" else "Limited offline Arabic OCR text"
+                "missing_amount" -> if (isArabic) "لم يتم استخراج المبلغ بدقة" else "Amount not clearly extracted"
+                "missing_currency" -> if (isArabic) "العملة غير مذكورة في النص" else "Currency not explicit in text"
+                "missing_date" -> if (isArabic) "تاريخ المعاملة مفقود" else "Transaction date missing"
+                "missing_identifier" -> if (isArabic) "رقم المرجع أو العملية مفقود" else "Reference / transaction ID missing"
+                "missing_direction" -> if (isArabic) "اتجاه المعاملة غير محدد" else "Transfer direction uncertain"
+                "partial_financial_fields" -> if (isArabic) "حقول مالية جزئية — يحتاج تحققاً" else "Partial financial fields — please verify"
+                "low_visual_structure" -> if (isArabic) "تخطيط الصورة غير مطابق للإيصالات المعتادة" else "Unusual visual receipt layout"
+                "negative_context_warning" -> if (isArabic) "يحتوي على مؤشرات تطبيق غير مالي" else "Contains non-financial app cues"
+                "chat_like_layout" -> if (isArabic) "تخطيط يشبه محادثة أو رسائل" else "Chat-like message layout detected"
+                "photo_like_texture" -> if (isArabic) "مظهر قريب من صورة فوتوغرافية" else "Photo-like background texture"
+                else -> null
+            }
+        }
+        .distinct()
+}
+
 @Composable
 private fun ReceiptCard(
     row: ReceiptArchiveRow,
@@ -1285,11 +1310,21 @@ private fun ReceiptCard(
         TransactionDirection.OUTGOING -> c.dangerText
         TransactionDirection.UNKNOWN -> c.textMuted
     }
+    val reviewReasons = remember(row.missingFieldsCsv, isArabic) {
+        formatReviewReasons(row.missingFieldsCsv, isArabic)
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(FarzTokens.CardRadius),
         color = if (isSelected) c.accentSoftBg else c.surface,
-        border = BorderStroke(1.dp, if (isSelected) c.accentSoftBorder else c.border),
+        border = BorderStroke(
+            1.dp,
+            when {
+                isSelected -> c.accentSoftBorder
+                row.requiresReview -> c.warningBorder
+                else -> c.border
+            }
+        ),
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1332,12 +1367,25 @@ private fun ReceiptCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FarzStatusBadge(
-                        text = "${(row.confidence * 100).toInt()}%",
+                        text = if (row.requiresReview) {
+                            "${if (isArabic) "محتمل" else "Possible"} · ${(row.confidence * 100).toInt()}%"
+                        } else {
+                            "${if (isArabic) "مؤكد" else "Confirmed"} · ${(row.confidence * 100).toInt()}%"
+                        },
                         tone = if (row.requiresReview) FarzBadgeTone.AMBER else FarzBadgeTone.EMERALD
                     )
                     if (row.isDuplicateExcluded) {
                         FarzStatusBadge(text = "DUP", tone = FarzBadgeTone.RED)
                     }
+                }
+                if (row.requiresReview && reviewReasons.isNotEmpty()) {
+                    Text(
+                        text = reviewReasons.first(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.warningText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1458,6 +1506,61 @@ internal fun ReceiptDetailDialog(
                                 style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                                 color = c.textMuted,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                        val detailReviewReasons = remember(row.missingFieldsCsv, isArabic) {
+                            formatReviewReasons(row.missingFieldsCsv, isArabic)
+                        }
+                        if (row.requiresReview && detailReviewReasons.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                                color = c.warningBg,
+                                border = BorderStroke(1.dp, c.warningBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "سبب وضع الإيصال للمراجعة:" else "Why this needs review:",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.warningText
+                                    )
+                                    detailReviewReasons.forEach { reason ->
+                                        Text(
+                                            text = "• $reason",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.warningText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FarzSecondaryButton(
+                                text = if (isArabic) "تأكيد كإيصال" else "Confirm Receipt",
+                                icon = Icons.Rounded.CheckCircle,
+                                contentColor = c.successText,
+                                onClick = {
+                                    viewModel.confirmReceipt(row)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FarzSecondaryButton(
+                                text = if (isArabic) "ليس إيصالاً" else "Not a Receipt",
+                                icon = Icons.Rounded.Block,
+                                contentColor = c.dangerText,
+                                onClick = {
+                                    viewModel.rejectReceiptAsNonReceipt(row)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                         FarzSegmentedToggle(

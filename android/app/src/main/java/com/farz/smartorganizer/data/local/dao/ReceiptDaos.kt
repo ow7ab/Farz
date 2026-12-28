@@ -192,7 +192,7 @@ interface TransactionDao {
         FROM financial_transactions ft
         INNER JOIN recognized_receipts rr ON ft.receiptId = rr.id
         INNER JOIN indexed_images img ON rr.imageId = img.id
-        WHERE ft.isArchived = 0 AND img.isArchived = 0
+        WHERE ft.isArchived = 0 AND img.isArchived = 0 AND rr.status != 'NOT_RECOGNIZED'
         ORDER BY COALESCE(ft.transactionDate, '0000-00-00') DESC, COALESCE(ft.transactionTime, '00:00') DESC, ft.recordedAt DESC
         """
     )

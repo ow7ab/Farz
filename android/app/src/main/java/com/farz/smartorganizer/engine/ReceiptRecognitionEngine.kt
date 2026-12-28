@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.farz.smartorganizer.data.local.entity.BankProfileEntity
 import com.farz.smartorganizer.data.local.entity.ReceiptSampleEntity
 import com.farz.smartorganizer.data.local.entity.ReceiptTemplateEntity
 import com.farz.smartorganizer.data.local.entity.RecognitionStatus
@@ -30,6 +31,7 @@ data class FastVisualFeatures(
     val dHash: String,
     val embedding: FloatArray,
     val layoutSignature: String,
+    val structure: VisualStructureMetrics,
     val width: Int,
     val height: Int
 )
@@ -44,6 +46,7 @@ data class ExtractedReceiptFeatures(
     val dHash: String,
     val embedding: FloatArray,
     val layoutSignature: String,
+    val structure: VisualStructureMetrics,
     val ocrText: String,
     val width: Int,
     val height: Int
@@ -56,15 +59,28 @@ data class ReceiptClassificationResult(
     val hashScore: Float,
     val layoutScore: Float,
     val ocrScore: Float,
-    val status: RecognitionStatus
+    val status: RecognitionStatus,
+    val reviewReasons: List<String> = emptyList(),
+    val extractedData: ExtractedReceiptData? = null
 )
 
 /**
- * Two-stage on-device receipt recognition engine optimized for fast gallery scanning:
- * - Phase 1 (Visual Fast Pass): Decodes a small 320px bitmap directly from stream (zero full-file heap read)
- *   and uses bulk IntArray pixel reads to compute RGB histogram + mini-HOG + layout bands + dHash.
- * - Phase 2 (OCR & SHA-256 Pass): Runs ML Kit OCR and streaming SHA-256 ONLY on images that pass the
- *   fast visual template gate (or when registering template samples).
+ * Multi-signal offline financial transfer receipt recognition engine.
+ *
+ * Phase 1 (Fast Structural & Visual Pass):
+ *   Decodes a small thumbnail directly from stream (zero full-file heap allocation) and computes:
+ *   - Color-agnostic receipt layout geometry (`ReceiptVisualStructureAnalyzer`)
+ *   - Visual embedding (color histogram + 3x3 mini-HOG) + dHash + 8-band layout signature
+ *
+ * Phase 2 (OCR, Semantic & Coherence Pass):
+ *   Runs on-device ML Kit OCR + streaming SHA-256 ONLY on images that pass the structural/template
+ *   pre-filter, then fuses 5 independent signals:
+ *     1. Semantic Arabic/English financial terminology across distinct categories
+ *     2. Structured financial field coherence (amount, currency, date, time, tx ID/ref, accounts, fee)
+ *     3. Color-agnostic receipt layout geometry (horizontal rules, boxed rows, row bands, badge)
+ *     4. Reference template similarity (optional refinement — NEVER sufficient alone!)
+ *     5. Negative-evidence suppression (natural photo noise, blank screens, chat bubbles, social/log cues)
+ *
  * Never uploads images or OCR text off-device.
  */
 @Singleton
@@ -75,9 +91,6 @@ class ReceiptRecognitionEngine @Inject constructor(
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
-    /**
-     * Ultra-fast visual feature pass (no OCR, no full-resolution byte array allocation).
-     */
     suspend fun extractVisualFeatures(uri: Uri): FastVisualFeatures? = withContext(Dispatchers.IO) {
         val bounds = decodeBounds(uri) ?: return@withContext null
         val origW = bounds.first
@@ -86,37 +99,51 @@ class ReceiptRecognitionEngine @Inject constructor(
 
         val bitmap = decodeScaledBitmap(uri, origW, origH, maxDim = 256) ?: return@withContext null
         try {
-            val scaled = Bitmap.createScaledBitmap(bitmap, 64, 64, true)
-            try {
-                val pixels64 = IntArray(64 * 64)
-                scaled.getPixels(pixels64, 0, 64, 0, 0, 64, 64)
-                val dHash = computeDHash(scaled)
-                val embedding = computeVisualEmbedding(pixels64, 64, 64)
-                val layoutSignature = computeLayoutSignature(pixels64, 64, 64)
-
-                FastVisualFeatures(
-                    dHash = dHash,
-                    embedding = embedding,
-                    layoutSignature = layoutSignature,
-                    width = origW,
-                    height = origH
-                )
-            } finally {
-                if (scaled !== bitmap) scaled.recycle()
-            }
+            extractVisualFromBitmap(bitmap, origW, origH)
         } finally {
             bitmap.recycle()
         }
     }
 
-    /**
-     * Candidate-only pass: streams SHA-256 in 16KB chunks and runs on-device ML Kit OCR.
-     */
+    fun extractVisualFromBitmap(bitmap: Bitmap, origW: Int, origH: Int): FastVisualFeatures {
+        val s64 = Bitmap.createScaledBitmap(bitmap, 64, 64, true)
+        val s128 = Bitmap.createScaledBitmap(
+            bitmap,
+            ReceiptVisualStructureAnalyzer.ANALYSIS_SIZE,
+            ReceiptVisualStructureAnalyzer.ANALYSIS_SIZE,
+            true
+        )
+        try {
+            val pixels64 = IntArray(64 * 64)
+            s64.getPixels(pixels64, 0, 64, 0, 0, 64, 64)
+            val dHash = computeDHash(s64)
+            val embedding = computeVisualEmbedding(pixels64, 64, 64)
+            val layoutSignature = computeLayoutSignature(pixels64, 64, 64)
+
+            val sz = ReceiptVisualStructureAnalyzer.ANALYSIS_SIZE
+            val pixels128 = IntArray(sz * sz)
+            s128.getPixels(pixels128, 0, sz, 0, 0, sz, sz)
+            val structure = ReceiptVisualStructureAnalyzer.analyze(pixels128, sz, sz, origW, origH)
+
+            return FastVisualFeatures(
+                dHash = dHash,
+                embedding = embedding,
+                layoutSignature = layoutSignature,
+                structure = structure,
+                width = origW,
+                height = origH
+            )
+        } finally {
+            if (s64 !== bitmap) s64.recycle()
+            if (s128 !== bitmap) s128.recycle()
+        }
+    }
+
     suspend fun extractOcrAndHash(uri: Uri): OcrAndHash = withContext(Dispatchers.IO) {
         val hash = sha256StreamHex(uri)
         val bounds = decodeBounds(uri)
         val ocrText = if (bounds != null && bounds.first > 0 && bounds.second > 0) {
-            val ocrBitmap = decodeScaledBitmap(uri, bounds.first, bounds.second, maxDim = 768)
+            val ocrBitmap = decodeScaledBitmap(uri, bounds.first, bounds.second, maxDim = 960)
             if (ocrBitmap != null) {
                 try {
                     runOnDeviceOcr(ocrBitmap)
@@ -132,9 +159,6 @@ class ReceiptRecognitionEngine @Inject constructor(
         OcrAndHash(contentHash = hash, ocrText = ocrText)
     }
 
-    /**
-     * Full feature extraction used when registering user receipt template samples.
-     */
     suspend fun extractFeatures(uri: Uri): ExtractedReceiptFeatures? = withContext(Dispatchers.IO) {
         val visual = extractVisualFeatures(uri) ?: return@withContext null
         val ocr = extractOcrAndHash(uri)
@@ -143,41 +167,117 @@ class ReceiptRecognitionEngine @Inject constructor(
             dHash = visual.dHash,
             embedding = visual.embedding,
             layoutSignature = visual.layoutSignature,
+            structure = visual.structure,
             ocrText = ocr.ocrText,
             width = visual.width,
             height = visual.height
         )
     }
 
+    suspend fun extractFeaturesFromBitmap(
+        bitmap: Bitmap,
+        origW: Int,
+        origH: Int,
+        contentHash: String
+    ): ExtractedReceiptFeatures = withContext(Dispatchers.IO) {
+        val visual = extractVisualFromBitmap(bitmap, origW, origH)
+        val ocrText = runOnDeviceOcr(bitmap)
+        ExtractedReceiptFeatures(
+            contentHash = contentHash,
+            dHash = visual.dHash,
+            embedding = visual.embedding,
+            layoutSignature = visual.layoutSignature,
+            structure = visual.structure,
+            ocrText = ocrText,
+            width = origW,
+            height = origH
+        )
+    }
+
     /**
-     * Generous visual recall gate used BEFORE running expensive ML Kit OCR on gallery photos.
-     * Skips obvious non-receipt photos (selfies, scenery, dark shots, unrelated memes) while keeping
-     * receipt-like layouts and color structures for full OCR verification.
+     * Color-agnostic fast recall gate executed BEFORE ML Kit OCR.
+     * - Passes ANY image whose layout geometry looks like a financial receipt or confirmation screen
+     *   (even without a matching user template color!).
+     * - Also passes close visual matches to enabled reference samples, provided they are NOT
+     *   natural photographs or blank/dark frames.
      */
     fun passesVisualPreFilter(
         embedding: FloatArray,
         dHash: String,
         layoutSignature: String,
+        structure: VisualStructureMetrics,
         templates: List<ReceiptTemplateEntity>,
         samples: List<ReceiptSampleEntity>,
         reviewFloor: Float
     ): Boolean {
+        // Hard fast rejection of obvious dark/blank frames and strongly natural photographs
+        if (structure.blankScreenPenalty >= 0.55f) return false
+        if (structure.naturalPhotoPenalty >= 0.70f && structure.horizontalRuleCount < 4) return false
+
+        // 1. Color-agnostic structural gate (recognizes ANY bank/wallet regardless of template color)
+        if (ReceiptVisualStructureAnalyzer.isLikelyReceiptLayout(structure)) {
+            return true
+        }
+
+        // 2. Reference-sample visual recall gate (for unusual receipt layouts added by the user)
         val enabledIds = templates.filter { it.enabled }.map { it.id }.toSet()
         if (enabledIds.isEmpty()) return false
         val activeSamples = samples.filter { enabledIds.contains(it.templateId) }
         if (activeSamples.isEmpty()) return false
 
-        val gateThreshold = (reviewFloor - 0.16f).coerceIn(0.28f, 0.50f)
+        val gateThreshold = (reviewFloor - 0.10f).coerceIn(0.42f, 0.58f)
         for (sample in activeSamples) {
             val visual = cosineSimilarity(embedding, decodeVector(sample.embeddingBlob))
             val hash = dHashSimilarity(dHash, sample.dHash)
             val layout = layoutSimilarity(layoutSignature, sample.layoutSignature)
-            val visualOnlyCombined = visual * 0.48f + layout * 0.34f + hash * 0.18f
-            if (visualOnlyCombined >= gateThreshold || visual >= 0.58f || hash >= 0.72f) {
+            val visualOnly = visual * 0.45f + layout * 0.35f + hash * 0.20f
+            if ((visualOnly >= gateThreshold || hash >= 0.78f) && structure.rowBandCount >= 4) {
                 return true
             }
         }
         return false
+    }
+
+    /**
+     * Backward-compatible overload keeping older callers working seamlessly.
+     */
+    fun classifyStageA(
+        embedding: FloatArray,
+        dHash: String,
+        layoutSignature: String,
+        ocrText: String,
+        templates: List<ReceiptTemplateEntity>,
+        samples: List<ReceiptSampleEntity>,
+        reviewFloor: Float
+    ): ReceiptClassificationResult {
+        val neutralStructure = VisualStructureMetrics(
+            aspectRatioScore = 0.8f,
+            axisAlignedEdgeRatio = 0.52f,
+            horizontalRuleCount = 6,
+            horizontalRuleScore = 0.6f,
+            boxedTableScore = 0.5f,
+            rowBandCount = 8,
+            rowBandScore = 0.8f,
+            textDensity = 0.25f,
+            confirmationBadgeScore = 0f,
+            backgroundCleanliness = 0.9f,
+            naturalPhotoPenalty = 0f,
+            blankScreenPenalty = 0f,
+            chatBubblePenalty = 0f,
+            receiptStructureScore = 0.65f
+        )
+        return classifyReceipt(
+            embedding = embedding,
+            dHash = dHash,
+            layoutSignature = layoutSignature,
+            structure = neutralStructure,
+            ocrText = ocrText,
+            templates = templates,
+            samples = samples,
+            bankProfiles = DefaultBankProfiles.profiles,
+            reviewFloor = reviewFloor,
+            defaultThreshold = 0.68f
+        )
     }
 
     private fun decodeBounds(uri: Uri): Pair<Int, Int>? = runCatching {
@@ -216,85 +316,158 @@ class ReceiptRecognitionEngine @Inject constructor(
             val input = InputImage.fromBitmap(bitmap, 0)
             textRecognizer.process(input)
                 .addOnSuccessListener { result ->
-                    if (cont.isActive) cont.resume(result.text.take(3000))
+                    if (cont.isActive) cont.resume(result.text.take(4000))
                 }
                 .addOnFailureListener {
                     if (cont.isActive) cont.resume("")
                 }
         }
 
-    fun classifyStageA(
-        embedding: FloatArray,
-        dHash: String,
-        layoutSignature: String,
-        ocrText: String,
-        templates: List<ReceiptTemplateEntity>,
-        samples: List<ReceiptSampleEntity>,
-        reviewFloor: Float
-    ): ReceiptClassificationResult {
-        val enabled = templates.filter { it.enabled }
-        if (enabled.isEmpty() || samples.isEmpty()) {
-            return ReceiptClassificationResult(null, 0f, 0f, 0f, 0f, 0f, RecognitionStatus.NOT_RECOGNIZED)
-        }
+    companion object {
+        /**
+         * Pure, deterministic multi-signal receipt classifier (directly unit-testable on JVM!).
+         * Enforces strict financial proof — color/layout similarity alone can NEVER confirm a non-receipt.
+         */
+        fun classifyReceipt(
+            embedding: FloatArray,
+            dHash: String,
+            layoutSignature: String,
+            structure: VisualStructureMetrics,
+            ocrText: String,
+            templates: List<ReceiptTemplateEntity>,
+            samples: List<ReceiptSampleEntity>,
+            bankProfiles: List<BankProfileEntity>,
+            reviewFloor: Float = 0.50f,
+            defaultThreshold: Float = 0.66f
+        ): ReceiptClassificationResult {
+            val enabled = templates.filter { it.enabled }
 
-        val receiptSignal = ReceiptOcrExtractor.receiptKeywordScore(ocrText)
-        var bestTemplate: ReceiptTemplateEntity? = null
-        var bestCombined = 0f
-        var bestVisual = 0f
-        var bestHash = 0f
-        var bestLayout = 0f
-        var bestOcr = 0f
+            // 1. Optional reference template matching (refines/boosts genuine receipts; never overrides missing financial proof)
+            var bestTemplate: ReceiptTemplateEntity? = null
+            var bestTemplateScore = 0f
+            var bestVisual = 0f
+            var bestHash = 0f
+            var bestLayout = 0f
+            var bestOcrJaccard = 0f
 
-        for (template in enabled) {
-            val templateSamples = samples.filter { it.templateId == template.id }
-            for (sample in templateSamples) {
-                val visual = cosineSimilarity(embedding, decodeVector(sample.embeddingBlob))
-                val hash = dHashSimilarity(dHash, sample.dHash)
-                val layout = layoutSimilarity(layoutSignature, sample.layoutSignature)
-                val ocrTokens = tokenJaccard(ocrText, sample.ocrText)
-                val ocrScore = max(ocrTokens, receiptSignal * 0.85f)
-
-                val hasOcr = ocrText.isNotBlank() && sample.ocrText.isNotBlank()
-                val combined = if (hasOcr) {
-                    (visual * 0.35f + layout * 0.25f + hash * 0.10f + ocrScore * 0.30f)
-                } else {
-                    (visual * 0.45f + layout * 0.35f + hash * 0.20f)
-                }.coerceIn(0f, 1f)
-
-                // Guard against false positives on random images that happen to contain digits
-                val structurePenalty = if (layout < 0.35f && visual < 0.55f && receiptSignal < 0.25f) 0.72f else 1f
-                val adjusted = (combined * structurePenalty).coerceIn(0f, 1f)
-
-                if (adjusted > bestCombined) {
-                    bestCombined = adjusted
-                    bestVisual = visual
-                    bestHash = hash
-                    bestLayout = layout
-                    bestOcr = ocrScore
-                    bestTemplate = template
+            for (template in enabled) {
+                val templateSamples = samples.filter { it.templateId == template.id }
+                for (sample in templateSamples) {
+                    val visual = cosineSimilarity(embedding, decodeVector(sample.embeddingBlob))
+                    val hash = dHashSimilarity(dHash, sample.dHash)
+                    val layout = layoutSimilarity(layoutSignature, sample.layoutSignature)
+                    val ocrTok = tokenJaccard(ocrText, sample.ocrText)
+                    val tplScore = (visual * 0.38f + layout * 0.28f + hash * 0.14f + ocrTok * 0.20f)
+                        .coerceIn(0f, 1f)
+                    if (tplScore > bestTemplateScore) {
+                        bestTemplateScore = tplScore
+                        bestVisual = visual
+                        bestHash = hash
+                        bestLayout = layout
+                        bestOcrJaccard = ocrTok
+                        bestTemplate = template
+                    }
                 }
             }
+
+            // Only attach template metadata if it is a genuinely strong reference match
+            val matchedTemplate = if (bestTemplate != null && bestTemplateScore >= 0.62f) bestTemplate else null
+
+            // 2. Semantic + structured financial field extraction
+            val extracted = ReceiptOcrExtractor.extract(
+                rawOcrText = ocrText,
+                matchedTemplate = matchedTemplate,
+                bankProfiles = bankProfiles
+            )
+            val evidence = extracted.evidence
+
+            val ocrComposite = max(
+                evidence.coherenceScore,
+                max(evidence.semanticScore * 0.85f, bestOcrJaccard * 0.50f)
+            ).coerceIn(0f, 1f)
+
+            // 3. Calibrated multi-signal score (bank-color-agnostic!)
+            val financialBase = (
+                evidence.structureFieldScore * 0.42f +
+                    evidence.semanticScore * 0.26f +
+                    structure.receiptStructureScore * 0.32f
+                ).coerceIn(0f, 1f)
+
+            var combined = if (matchedTemplate != null) {
+                financialBase * 0.78f + bestTemplateScore * 0.22f
+            } else {
+                financialBase
+            }.coerceIn(0f, 1f)
+
+            // 4. Strict negative-evidence suppression against false positives
+            val reasons = evidence.reviewReasons.toMutableList()
+            if (structure.receiptStructureScore < 0.45f) reasons.add("low_visual_structure")
+            if (structure.chatBubblePenalty >= 0.50f) reasons.add("chat_like_layout")
+            if (structure.naturalPhotoPenalty >= 0.55f) reasons.add("photo_like_texture")
+
+            if (evidence.negativeContextHits >= 2) {
+                combined = (combined - 0.42f).coerceAtLeast(0f)
+            } else if (evidence.negativeContextHits == 1) {
+                combined = (combined - 0.14f).coerceAtLeast(0f)
+            }
+            if (structure.naturalPhotoPenalty >= 0.55f) combined *= 0.48f
+            if (structure.blankScreenPenalty >= 0.50f) combined *= 0.42f
+            if (structure.chatBubblePenalty >= 0.50f) combined *= 0.52f
+
+            // HARD SAFETY GATE #1: Zero financial proof = ALWAYS REJECT (fixes white wall / green lawn false positives!)
+            if (evidence.financialFieldCount == 0 && evidence.semanticCategoryCount == 0) {
+                combined = min(combined, 0.22f)
+            } else if (!evidence.hasMinimumReceiptEvidence) {
+                // HARD SAFETY GATE #2: Insufficient multi-signal proof = cap below review floor
+                combined = min(combined, 0.42f)
+            }
+
+            combined = combined.coerceIn(0f, 1f)
+            val threshold = (matchedTemplate?.sensitivityThreshold ?: defaultThreshold).coerceIn(0.60f, 0.88f)
+            val safeReviewFloor = reviewFloor.coerceIn(0.45f, threshold - 0.06f)
+
+            val confirmed = combined >= threshold &&
+                evidence.hasConfirmedReceiptEvidence &&
+                evidence.negativeContextHits < 2 &&
+                structure.naturalPhotoPenalty < 0.55f &&
+                structure.chatBubblePenalty < 0.50f &&
+                structure.blankScreenPenalty < 0.50f
+
+            // Latin-ML-Kit-on-Arabic boost: when structure is unmistakably a receipt (Cashi/Bankak >= 0.72)
+            // AND concrete financial tuple survived OCR (amount + date + time + identifier/account)
+            val arabicStructuredConfirmed = !confirmed &&
+                structure.receiptStructureScore >= 0.72f &&
+                evidence.hasMonetaryAmount &&
+                evidence.hasDate &&
+                (evidence.hasTime || evidence.hasIdentifier) &&
+                (evidence.hasAccountOrParty || evidence.hasBankOrWalletMatch) &&
+                evidence.negativeContextHits == 0 &&
+                structure.naturalPhotoPenalty < 0.40f &&
+                structure.chatBubblePenalty < 0.40f
+
+            val status = when {
+                confirmed || arabicStructuredConfirmed -> RecognitionStatus.HIGH_CONFIDENCE
+                combined >= safeReviewFloor &&
+                    evidence.hasMinimumReceiptEvidence &&
+                    evidence.negativeContextHits < 2 &&
+                    structure.naturalPhotoPenalty < 0.65f &&
+                    structure.chatBubblePenalty < 0.50f -> RecognitionStatus.REQUIRES_REVIEW
+                else -> RecognitionStatus.NOT_RECOGNIZED
+            }
+
+            return ReceiptClassificationResult(
+                template = if (status == RecognitionStatus.NOT_RECOGNIZED) null else matchedTemplate,
+                confidence = if (arabicStructuredConfirmed) max(combined, 0.72f) else combined,
+                visualScore = max(bestVisual, structure.receiptStructureScore),
+                hashScore = bestHash,
+                layoutScore = structure.receiptStructureScore,
+                ocrScore = ocrComposite,
+                status = status,
+                reviewReasons = reasons.distinct(),
+                extractedData = extracted
+            )
         }
 
-        val threshold = bestTemplate?.sensitivityThreshold ?: 0.70f
-        val status = when {
-            bestTemplate != null && bestCombined >= threshold -> RecognitionStatus.HIGH_CONFIDENCE
-            bestTemplate != null && bestCombined >= reviewFloor -> RecognitionStatus.REQUIRES_REVIEW
-            else -> RecognitionStatus.NOT_RECOGNIZED
-        }
-
-        return ReceiptClassificationResult(
-            template = if (status == RecognitionStatus.NOT_RECOGNIZED) null else bestTemplate,
-            confidence = bestCombined,
-            visualScore = bestVisual,
-            hashScore = bestHash,
-            layoutScore = bestLayout,
-            ocrScore = bestOcr,
-            status = status
-        )
-    }
-
-    companion object {
         fun encodeVector(vec: FloatArray): String = vec.joinToString(",")
 
         fun decodeVector(blob: String): FloatArray {
@@ -387,10 +560,6 @@ class ReceiptRecognitionEngine @Inject constructor(
             return sb.toString()
         }
 
-        /**
-         * Horizontal band density signature (8 vertical bands measuring text/edge energy + brightness)
-         * computed directly from a bulk IntArray pixel buffer.
-         */
         private fun computeLayoutSignature(pixels: IntArray, w: Int, h: Int): String {
             val bands = 8
             val sig = FloatArray(bands * 2)

@@ -27,6 +27,9 @@ import com.farz.smartorganizer.engine.DuplicateDetector
 import com.farz.smartorganizer.engine.MediaPermissionHelper
 import com.farz.smartorganizer.engine.ReceiptOcrExtractor
 import com.farz.smartorganizer.engine.ReceiptRecognitionEngine
+import com.farz.smartorganizer.engine.ReceiptVisualStructureAnalyzer
+import com.farz.smartorganizer.engine.ReferenceReceiptSeeder
+import com.farz.smartorganizer.engine.VisualStructureMetrics
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -35,8 +38,8 @@ import java.util.UUID
 /**
  * Fast, background-resilient MediaStore scanner running via WorkManager Foreground Service.
  * - Keeps scanning uninterrupted when the user leaves the app or locks the screen.
- * - Runs a fast visual pre-filter BEFORE ML Kit OCR so unrelated photos finish in milliseconds.
- * - Checkpoints progress periodically and supports instant incremental resumes & cancel action.
+ * - Uses the color-agnostic multi-signal financial receipt recognizer (works with or without custom templates).
+ * - Preserves user overrides/rejections and keeps rejected images strictly out of financial_transactions.
  */
 @HiltWorker
 class ReceiptScanWorker @AssistedInject constructor(
@@ -71,14 +74,13 @@ class ReceiptScanWorker @AssistedInject constructor(
         val rangeEndSec = inputData.getLong(KEY_RANGE_END_SEC, -1L).takeIf { it > 0L }
         val trigger = inputData.getString(KEY_TRIGGER_SOURCE) ?: if (fullRescan) "RESCAN" else "MANUAL"
 
+        // Ensure the two official unmodified reference receipts are seeded safely on first run
+        ReferenceReceiptSeeder.seedIfNeeded(applicationContext, templateDao, recognitionEngine)
+
         val templates = templateDao.getEnabledTemplates()
         val samples = templateDao.getAllSamples()
         val enabledTemplateIds = templates.map { it.id }.toSet()
         val activeSamples = samples.filter { enabledTemplateIds.contains(it.templateId) }
-
-        if (templates.isEmpty() || activeSamples.isEmpty()) {
-            return Result.failure(workDataOf("error" to "no_templates"))
-        }
 
         val startedAt = System.currentTimeMillis()
         val scanId = UUID.randomUUID().toString()
@@ -194,39 +196,27 @@ class ReceiptScanWorker @AssistedInject constructor(
 
                     val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
 
-                    // Fast Phase 1: check cached visual embedding on fullRescan if present, else decode 256px thumbnail
                     val cachedImage = if (unchanged && existingMeta != null) {
                         galleryDao.getByMediaStoreId(mediaId)
                     } else {
                         null
                     }
 
-                    val visualEmbedding: FloatArray
-                    val visualDHash: String
-                    val visualLayout: String
-                    val imgWidth: Int
-                    val imgHeight: Int
+                    // Always compute fresh lightweight visual structure metrics for accurate false-positive rejection
+                    val fastVisual = recognitionEngine.extractVisualFeatures(uri) ?: continue
+                    val visualEmbedding = fastVisual.embedding
+                    val visualDHash = fastVisual.dHash
+                    val visualLayout = fastVisual.layoutSignature
+                    val visualStructure: VisualStructureMetrics = fastVisual.structure
+                    val imgWidth = fastVisual.width
+                    val imgHeight = fastVisual.height
 
-                    if (cachedImage != null && cachedImage.embeddingBlob.isNotBlank() && cachedImage.layoutSignature.isNotBlank()) {
-                        visualEmbedding = ReceiptRecognitionEngine.decodeVector(cachedImage.embeddingBlob)
-                        visualDHash = cachedImage.dHash
-                        visualLayout = cachedImage.layoutSignature
-                        imgWidth = cachedImage.width
-                        imgHeight = cachedImage.height
-                    } else {
-                        val fastVisual = recognitionEngine.extractVisualFeatures(uri) ?: continue
-                        visualEmbedding = fastVisual.embedding
-                        visualDHash = fastVisual.dHash
-                        visualLayout = fastVisual.layoutSignature
-                        imgWidth = fastVisual.width
-                        imgHeight = fastVisual.height
-                    }
-
-                    // Fast visual recall gate: skip expensive ML Kit OCR on non-receipt photos!
-                    val isVisualCandidate = recognitionEngine.passesVisualPreFilter(
+                    // Color-agnostic visual structure & template pre-filter BEFORE running ML Kit OCR
+                    val isCandidate = recognitionEngine.passesVisualPreFilter(
                         embedding = visualEmbedding,
                         dHash = visualDHash,
                         layoutSignature = visualLayout,
+                        structure = visualStructure,
                         templates = templates,
                         samples = activeSamples,
                         reviewFloor = prefs.reviewFloor
@@ -234,7 +224,7 @@ class ReceiptScanWorker @AssistedInject constructor(
 
                     val ocrText: String
                     val contentHash: String
-                    if (isVisualCandidate) {
+                    if (isCandidate) {
                         if (cachedImage != null && cachedImage.ocrText.isNotBlank() && cachedImage.contentHash.isNotBlank()) {
                             ocrText = cachedImage.ocrText
                             contentHash = cachedImage.contentHash
@@ -270,36 +260,38 @@ class ReceiptScanWorker @AssistedInject constructor(
                     galleryDao.upsertImage(imageEntity)
                     if (existingMeta == null) newlyIndexed++
 
-                    if (!isVisualCandidate) continue
+                    if (!isCandidate) continue
 
-                    // Preserve manual user overrides on re-scan
+                    // Preserve manual user overrides/rejections strictly on rescans
                     val existingReceipt = transactionDao.getReceiptByImageId(imageEntity.id)
                     if (existingReceipt?.userOverridden == true) continue
 
-                    val stageA = recognitionEngine.classifyStageA(
+                    val classification = ReceiptRecognitionEngine.classifyReceipt(
                         embedding = visualEmbedding,
                         dHash = imageEntity.dHash,
                         layoutSignature = imageEntity.layoutSignature,
+                        structure = visualStructure,
                         ocrText = imageEntity.ocrText,
                         templates = templates,
                         samples = activeSamples,
-                        reviewFloor = prefs.reviewFloor
+                        bankProfiles = bankProfiles,
+                        reviewFloor = prefs.reviewFloor,
+                        defaultThreshold = prefs.defaultThreshold
                     )
 
-                    if (stageA.status == RecognitionStatus.NOT_RECOGNIZED) continue
+                    // Strictly exclude REJECTED images from financial transactions!
+                    if (classification.status == RecognitionStatus.NOT_RECOGNIZED) continue
 
-                    val extracted = ReceiptOcrExtractor.extract(
+                    val extracted = classification.extractedData ?: ReceiptOcrExtractor.extract(
                         rawOcrText = imageEntity.ocrText,
-                        matchedTemplate = stageA.template,
+                        matchedTemplate = classification.template,
                         bankProfiles = bankProfiles
                     )
 
                     val finalStatus = when {
-                        stageA.status == RecognitionStatus.HIGH_CONFIDENCE &&
-                            extracted.amountMinor != null &&
-                            !extracted.currency.isNullOrBlank() &&
-                            !extracted.transactionDate.isNullOrBlank() &&
-                            extracted.direction != TransactionDirection.UNKNOWN -> RecognitionStatus.HIGH_CONFIDENCE
+                        classification.status == RecognitionStatus.HIGH_CONFIDENCE &&
+                            extracted.evidence.hasMonetaryAmount &&
+                            (extracted.evidence.hasDate || extracted.evidence.hasIdentifier) -> RecognitionStatus.HIGH_CONFIDENCE
                         else -> RecognitionStatus.REQUIRES_REVIEW
                     }
 
@@ -309,17 +301,21 @@ class ReceiptScanWorker @AssistedInject constructor(
                     val receiptEntity = RecognizedReceiptEntity(
                         id = existingReceipt?.id ?: UUID.randomUUID().toString(),
                         imageId = imageEntity.id,
-                        templateId = stageA.template?.id,
-                        confidence = stageA.confidence,
-                        visualScore = stageA.visualScore,
-                        hashScore = stageA.hashScore,
-                        layoutScore = stageA.layoutScore,
-                        ocrScore = stageA.ocrScore,
+                        templateId = classification.template?.id,
+                        confidence = classification.confidence,
+                        visualScore = classification.visualScore,
+                        hashScore = classification.hashScore,
+                        layoutScore = classification.layoutScore,
+                        ocrScore = classification.ocrScore,
                         status = finalStatus,
                         userOverridden = false
                     )
 
                     val isConfirmed = finalStatus == RecognitionStatus.HIGH_CONFIDENCE
+                    val metaParts = mutableListOf<String>()
+                    metaParts.addAll(extracted.missingFields)
+                    classification.reviewReasons.forEach { r -> metaParts.add("reason:$r") }
+
                     val txEntity = FinancialTransactionEntity(
                         id = existingTx?.id ?: UUID.randomUUID().toString(),
                         receiptId = receiptEntity.id,
@@ -338,11 +334,11 @@ class ReceiptScanWorker @AssistedInject constructor(
                         recipientAccount = extracted.recipientAccount,
                         transactionStatus = extracted.transactionStatus,
                         rawOcrText = extracted.rawOcrText,
-                        confidence = stageA.confidence,
+                        confidence = classification.confidence,
                         requiresReview = !isConfirmed,
                         isConfirmed = isConfirmed,
                         isDuplicateExcluded = existingTx?.isDuplicateExcluded ?: false,
-                        missingFieldsCsv = extracted.missingFields.joinToString(",")
+                        missingFieldsCsv = metaParts.distinct().joinToString(",")
                     )
 
                     transactionDao.saveReceiptAndTransaction(receiptEntity, txEntity)
