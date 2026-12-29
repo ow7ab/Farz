@@ -23,14 +23,12 @@ android {
         versionCode = ciVersionCode ?: defaultVersionCode
         versionName = ciVersionName ?: defaultVersionName
 
+        resourceConfigurations.addAll(listOf("ar", "en"))
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
-    }
-
-    androidResources {
-        localeFilters += listOf("ar", "en")
     }
 
     val releaseStorePath = System.getenv("FARZ_KEYSTORE_PATH")
