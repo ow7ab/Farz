@@ -2,6 +2,7 @@ package com.farz.smartorganizer.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1291,33 +1292,29 @@ private fun duplicateReasonLabel(rawReason: String): String {
     }
 }
 
-@Composable
-private fun formatReviewReasons(missingFieldsCsv: String, isArabic: Boolean): List<String> {
+private fun formatReviewReasons(context: Context, missingFieldsCsv: String): List<String> {
     if (missingFieldsCsv.isBlank()) return emptyList()
-    val context = LocalContext.current
-    return remember(missingFieldsCsv, isArabic, context) {
-        missingFieldsCsv.split(",")
-            .map { it.trim() }
-            .filter { it.startsWith("reason:") }
-            .mapNotNull { token ->
-                val resId = when (token.removePrefix("reason:")) {
-                    "arabic_ocr_limited" -> R.string.reason_arabic_ocr_limited
-                    "missing_amount" -> R.string.reason_missing_amount
-                    "missing_currency" -> R.string.reason_missing_currency
-                    "missing_date" -> R.string.reason_missing_date
-                    "missing_identifier" -> R.string.reason_missing_identifier
-                    "missing_direction" -> R.string.reason_missing_direction
-                    "partial_financial_fields" -> R.string.reason_partial_financial_fields
-                    "low_visual_structure" -> R.string.reason_low_visual_structure
-                    "negative_context_warning" -> R.string.reason_negative_context_warning
-                    "chat_like_layout" -> R.string.reason_chat_like_layout
-                    "photo_like_texture" -> R.string.reason_photo_like_texture
-                    else -> null
-                }
-                resId?.let { context.getString(it) }
+    return missingFieldsCsv.split(",")
+        .map { it.trim() }
+        .filter { it.startsWith("reason:") }
+        .mapNotNull { token ->
+            val resId = when (token.removePrefix("reason:")) {
+                "arabic_ocr_limited" -> R.string.reason_arabic_ocr_limited
+                "missing_amount" -> R.string.reason_missing_amount
+                "missing_currency" -> R.string.reason_missing_currency
+                "missing_date" -> R.string.reason_missing_date
+                "missing_identifier" -> R.string.reason_missing_identifier
+                "missing_direction" -> R.string.reason_missing_direction
+                "partial_financial_fields" -> R.string.reason_partial_financial_fields
+                "low_visual_structure" -> R.string.reason_low_visual_structure
+                "negative_context_warning" -> R.string.reason_negative_context_warning
+                "chat_like_layout" -> R.string.reason_chat_like_layout
+                "photo_like_texture" -> R.string.reason_photo_like_texture
+                else -> null
             }
-            .distinct()
-    }
+            resId?.let { context.getString(it) }
+        }
+        .distinct()
 }
 
 @Composable
@@ -1329,13 +1326,14 @@ private fun ReceiptCard(
     onToggleSelect: () -> Unit
 ) {
     val c = FarzTheme.colors
+    val context = LocalContext.current
     val dirColor = when (row.direction) {
         TransactionDirection.INCOMING -> c.successText
         TransactionDirection.OUTGOING -> c.dangerText
         TransactionDirection.UNKNOWN -> c.textMuted
     }
-    val reviewReasons = remember(row.missingFieldsCsv, isArabic) {
-        formatReviewReasons(row.missingFieldsCsv, isArabic)
+    val reviewReasons = remember(row.missingFieldsCsv, context) {
+        formatReviewReasons(context, row.missingFieldsCsv)
     }
     Surface(
         onClick = onClick,
@@ -1441,6 +1439,7 @@ internal fun ReceiptDetailDialog(
     onDismiss: () -> Unit
 ) {
     val c = FarzTheme.colors
+    val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val corrections by viewModel.observeCorrections(row.transactionId).collectAsStateWithLifecycle(emptyList())
     var bank by remember(row) { mutableStateOf(row.bankName.orEmpty()) }
@@ -1532,8 +1531,8 @@ internal fun ReceiptDetailDialog(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
                         }
-                        val detailReviewReasons = remember(row.missingFieldsCsv, isArabic) {
-                            formatReviewReasons(row.missingFieldsCsv, isArabic)
+                        val detailReviewReasons = remember(row.missingFieldsCsv, context) {
+                            formatReviewReasons(context, row.missingFieldsCsv)
                         }
                         if (row.requiresReview && detailReviewReasons.isNotEmpty()) {
                             Surface(
