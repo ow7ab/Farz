@@ -36,15 +36,27 @@ Android refuses to install an update over an installed app (forcing you to unins
 
 ### One-Time Setup for Permanent Official Releases
 
-1. Generate a permanent keystore **once** on your local machine:
-   ```bash
-   bash android/scripts/generate-release-keystore.sh
-   ```
+> **Security:** Never commit or push `.jks`, `.b64`, or passwords to Git. Both root `.gitignore` and `android/.gitignore` block them automatically.
+
+1. Generate a permanent keystore **once** on your own device:
+   - **Linux / macOS:**
+     ```bash
+     bash android/scripts/generate-release-keystore.sh
+     ```
+   - **Android Phone (Termux):**
+     ```bash
+     pkg install openjdk-17 gh
+     bash android/scripts/generate-release-keystore.sh --upload-github
+     ```
+   - **Windows (PowerShell):**
+     ```powershell
+     .\android\scripts\generate-release-keystore.ps1 -UploadGitHub
+     ```
    Back up `farz-release.jks` and its password safely offline. **Never commit it to Git.**
-2. Encode it to Base64 and save these 4 secrets in **GitHub → Settings → Secrets and variables → Actions**:
-   - `FARZ_KEYSTORE_BASE64`
+2. If you did not use `--upload-github` (`gh` CLI), add these 4 secrets manually in **GitHub → Settings → Secrets and variables → Actions**:
+   - `FARZ_KEYSTORE_BASE64` (single-line contents of `farz-release.jks.b64`, then delete the `.b64` file)
    - `FARZ_KEYSTORE_PASSWORD`
-   - `FARZ_KEY_ALIAS`
+   - `FARZ_KEY_ALIAS` (default: `farz_release`)
    - `FARZ_KEY_PASSWORD`
 3. Trigger **Release FARZ Android APK** via:
    - Pushing a version tag (e.g., `git tag v1.1.0 && git push origin v1.1.0`), **or**

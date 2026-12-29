@@ -6,3 +6,16 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Android signing keys & secrets (NEVER commit or push to GitHub)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+*.b64
+keystore.properties
+local.properties
+farz-release*
+

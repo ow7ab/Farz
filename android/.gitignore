@@ -1,0 +1,26 @@
+# Gradle & build outputs
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+captures/
+.cxx/
+
+# Local IDE configuration
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# Signing keys & secrets (NEVER commit or push to GitHub)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+*.b64
+keystore.properties
+farz-release*
