@@ -115,14 +115,17 @@ class FarzViewModel @Inject constructor(
 
     val filteredRows: StateFlow<List<ReceiptArchiveRow>> = combine(archiveRows, _filter) { rows, f ->
         FinancialAnalyticsEngine.applyFilter(rows, f)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val analytics: StateFlow<AnalyticsSnapshot> = filteredRows
         .map { FinancialAnalyticsEngine.calculateSnapshot(it) }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AnalyticsSnapshot(emptyList(), 0, 0, 0, 0))
 
     val chronologicalGroups: StateFlow<List<YearGroup>> = filteredRows
         .map { FinancialAnalyticsEngine.groupChronologically(it) }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {

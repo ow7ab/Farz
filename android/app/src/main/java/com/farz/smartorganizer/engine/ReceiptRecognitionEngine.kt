@@ -139,9 +139,17 @@ class ReceiptRecognitionEngine @Inject constructor(
         }
     }
 
-    suspend fun extractOcrAndHash(uri: Uri): OcrAndHash = withContext(Dispatchers.IO) {
+    suspend fun extractOcrAndHash(
+        uri: Uri,
+        knownWidth: Int = -1,
+        knownHeight: Int = -1
+    ): OcrAndHash = withContext(Dispatchers.IO) {
         val hash = sha256StreamHex(uri)
-        val bounds = decodeBounds(uri)
+        val bounds = if (knownWidth > 0 && knownHeight > 0) {
+            knownWidth to knownHeight
+        } else {
+            decodeBounds(uri)
+        }
         val ocrText = if (bounds != null && bounds.first > 0 && bounds.second > 0) {
             val ocrBitmap = decodeScaledBitmap(uri, bounds.first, bounds.second, maxDim = 960)
             if (ocrBitmap != null) {
@@ -161,7 +169,7 @@ class ReceiptRecognitionEngine @Inject constructor(
 
     suspend fun extractFeatures(uri: Uri): ExtractedReceiptFeatures? = withContext(Dispatchers.IO) {
         val visual = extractVisualFeatures(uri) ?: return@withContext null
-        val ocr = extractOcrAndHash(uri)
+        val ocr = extractOcrAndHash(uri, visual.width, visual.height)
         ExtractedReceiptFeatures(
             contentHash = ocr.contentHash,
             dHash = visual.dHash,
@@ -350,8 +358,9 @@ class ReceiptRecognitionEngine @Inject constructor(
             var bestLayout = 0f
             var bestOcrJaccard = 0f
 
+            val samplesByTemplate = samples.groupBy { it.templateId }
             for (template in enabled) {
-                val templateSamples = samples.filter { it.templateId == template.id }
+                val templateSamples = samplesByTemplate[template.id].orEmpty()
                 for (sample in templateSamples) {
                     val visual = cosineSimilarity(embedding, decodeVector(sample.embeddingBlob))
                     val hash = dHashSimilarity(dHash, sample.dHash)

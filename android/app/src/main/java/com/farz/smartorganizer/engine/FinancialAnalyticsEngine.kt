@@ -109,23 +109,35 @@ object FinancialAnalyticsEngine {
             DateRangePreset.ALL -> null to null
         }
 
+    private fun normalizeSearchDigits(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in '٠'..'٩' -> sb.append(('0' + (ch - '٠')))
+                in '۰'..'۹' -> sb.append(('0' + (ch - '۰')))
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
     fun applyFilter(rows: List<ReceiptArchiveRow>, filter: ReceiptFilter, today: LocalDate = LocalDate.now()): List<ReceiptArchiveRow> {
         val (startBound, endBound) = resolveDateBounds(filter.preset, filter.startDate, filter.endDate, today)
-        val q = filter.searchQuery.trim().lowercase(Locale.US)
+        val q = normalizeSearchDigits(filter.searchQuery.trim().lowercase(Locale.US))
 
         val filtered = rows.filter { row ->
-            // Exclude rows with missing transactionDate only when a bounded date filter is active
+            // Exclude rows with missing transactionDate when a bounded date filter is active,
+            // EXCEPT when the user explicitly filters for REQUIRES_REVIEW so undated receipts stay reachable.
             if (startBound != null || endBound != null) {
                 val d = row.transactionDate
                 if (d.isNullOrBlank()) {
-                    // Keep undated rows only if user hasn't filtered strictly to confirmed receipts (so they remain visible for review)
-                    if (filter.recognitionStatus != null && filter.recognitionStatus != RecognitionStatus.REQUIRES_REVIEW) {
+                    if (filter.recognitionStatus != RecognitionStatus.REQUIRES_REVIEW) {
                         return@filter false
                     }
-                    return@filter false
+                } else {
+                    if (startBound != null && d < startBound) return@filter false
+                    if (endBound != null && d > endBound) return@filter false
                 }
-                if (startBound != null && d < startBound) return@filter false
-                if (endBound != null && d > endBound) return@filter false
             }
 
             if (!filter.bankName.isNullOrBlank() && !row.bankName.equals(filter.bankName, ignoreCase = true)) return@filter false
@@ -143,16 +155,23 @@ object FinancialAnalyticsEngine {
             }
 
             if (q.isNotEmpty()) {
-                val haystack = listOfNotNull(
-                    row.bankName,
-                    row.referenceNumber,
-                    row.senderName,
-                    row.recipientName,
-                    row.currency,
-                    row.transactionDate,
-                    row.displayName,
-                    row.rawOcrText
-                ).joinToString(" ").lowercase(Locale.US)
+                val exactAmount = row.amountMinor?.let { MoneyUtils.toExactDecimalString(it, row.currencyDecimals) }
+                val haystack = normalizeSearchDigits(
+                    listOfNotNull(
+                        row.bankName,
+                        row.referenceNumber,
+                        row.senderName,
+                        row.recipientName,
+                        row.senderAccount,
+                        row.recipientAccount,
+                        row.transactionStatus,
+                        exactAmount,
+                        row.currency,
+                        row.transactionDate,
+                        row.displayName,
+                        row.rawOcrText
+                    ).joinToString(" ").lowercase(Locale.US)
+                )
                 if (!haystack.contains(q)) return@filter false
             }
             true

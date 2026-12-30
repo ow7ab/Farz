@@ -25,6 +25,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -297,12 +302,15 @@ fun FarzFilterChipButton(
     modifier: Modifier = Modifier
 ) {
     val c = FarzTheme.colors
+    val isSelected = selected
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 34.dp),
+        modifier = modifier
+            .heightIn(min = 34.dp)
+            .semantics { this.selected = isSelected },
         shape = RoundedCornerShape(FarzTokens.ControlRadius),
-        color = if (selected) c.accentSoftBg else c.surface,
-        border = BorderStroke(1.dp, if (selected) c.accentSoftBorder else c.inputBorder)
+        color = if (isSelected) c.accentSoftBg else c.surface,
+        border = BorderStroke(1.dp, if (isSelected) c.accentSoftBorder else c.inputBorder)
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -350,7 +358,10 @@ fun <T> FarzSegmentedToggle(
             }
             Surface(
                 onClick = { onSelect(value) },
-                modifier = itemModifier,
+                modifier = itemModifier.semantics {
+                    this.selected = active
+                    this.role = Role.Tab
+                },
                 shape = RoundedCornerShape(FarzTokens.ControlRadius),
                 color = if (active) c.surface else Color.Transparent,
                 border = if (active) BorderStroke(1.dp, c.border) else null,
@@ -551,11 +562,15 @@ fun FarzTopBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val switchLangDesc = if (isArabic) "Switch to English" else "التبديل إلى العربية"
                     Surface(
                         onClick = onToggleLanguage,
                         shape = RoundedCornerShape(FarzTokens.ControlRadius),
                         color = Color.Transparent,
-                        modifier = Modifier.height(38.dp).widthIn(min = 44.dp)
+                        modifier = Modifier
+                            .height(38.dp)
+                            .widthIn(min = 44.dp)
+                            .semantics { contentDescription = switchLangDesc }
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 10.dp),
@@ -718,6 +733,10 @@ fun FarzBottomNavBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .semantics {
+                                this.selected = active
+                                this.role = Role.Tab
+                            }
                             .clickable(onClick = { onSelect(tab.id) })
                             .padding(horizontal = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -756,6 +775,10 @@ fun FarzBottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .semantics {
+                            this.selected = moreActive
+                            this.role = Role.Tab
+                        }
                         .clickable(onClick = onOpenMore)
                         .padding(horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

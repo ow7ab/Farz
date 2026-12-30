@@ -6,11 +6,15 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.farz.smartorganizer.util.LocaleHelper
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,16 +42,24 @@ class PreferencesRepository @Inject constructor(
         val LAST_SCAN_TS = longPreferencesKey("last_scan_ts")
     }
 
-    val settingsFlow: Flow<FarzSettings> = context.farzDataStore.data.map { prefs ->
-        FarzSettings(
-            language = LocaleHelper.normalizeLanguage(prefs[Keys.LANGUAGE] ?: LocaleHelper.getSavedLanguage(context)),
-            darkMode = prefs[Keys.DARK_MODE] ?: false,
-            defaultThreshold = prefs[Keys.DEFAULT_THRESHOLD] ?: 0.70f,
-            reviewFloor = prefs[Keys.REVIEW_FLOOR] ?: 0.50f,
-            defaultCurrency = prefs[Keys.DEFAULT_CURRENCY] ?: "SDG",
-            lastScanTimestamp = prefs[Keys.LAST_SCAN_TS] ?: 0L
-        )
-    }
+    val settingsFlow: Flow<FarzSettings> = context.farzDataStore.data
+        .catch { err ->
+            if (err is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw err
+            }
+        }
+        .map { prefs ->
+            FarzSettings(
+                language = LocaleHelper.normalizeLanguage(prefs[Keys.LANGUAGE] ?: LocaleHelper.getSavedLanguage(context)),
+                darkMode = prefs[Keys.DARK_MODE] ?: false,
+                defaultThreshold = prefs[Keys.DEFAULT_THRESHOLD] ?: 0.70f,
+                reviewFloor = prefs[Keys.REVIEW_FLOOR] ?: 0.50f,
+                defaultCurrency = (prefs[Keys.DEFAULT_CURRENCY] ?: "SDG").uppercase(Locale.ROOT),
+                lastScanTimestamp = prefs[Keys.LAST_SCAN_TS] ?: 0L
+            )
+        }
 
     suspend fun setLanguage(lang: String) {
         val normalized = LocaleHelper.normalizeLanguage(lang)
@@ -69,7 +81,9 @@ class PreferencesRepository @Inject constructor(
     }
 
     suspend fun setDefaultCurrency(currency: String) {
-        context.farzDataStore.edit { it[Keys.DEFAULT_CURRENCY] = currency.uppercase() }
+        val cleaned = currency.trim().uppercase(Locale.ROOT)
+        if (cleaned.isEmpty()) return
+        context.farzDataStore.edit { it[Keys.DEFAULT_CURRENCY] = cleaned }
     }
 
     suspend fun setLastScanTimestamp(timestamp: Long) {

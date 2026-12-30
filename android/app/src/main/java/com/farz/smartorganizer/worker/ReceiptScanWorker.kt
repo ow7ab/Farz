@@ -169,7 +169,14 @@ class ReceiptScanWorker @AssistedInject constructor(
                                 removedMissing, 0, maxTimestamp, rangeStartSec, rangeEndSec, trigger
                             )
                         )
-                        return Result.retry()
+                        return Result.success(
+                            workDataOf(
+                                "cancelled" to true,
+                                "scanned" to scanned,
+                                "matched" to matchedReceipts,
+                                "review" to requiresReview
+                            )
+                        )
                     }
 
                     val mediaId = cursor.getLong(idCol)
@@ -229,7 +236,7 @@ class ReceiptScanWorker @AssistedInject constructor(
                             ocrText = cachedImage.ocrText
                             contentHash = cachedImage.contentHash
                         } else {
-                            val ocrAndHash = recognitionEngine.extractOcrAndHash(uri)
+                            val ocrAndHash = recognitionEngine.extractOcrAndHash(uri, imgWidth, imgHeight)
                             ocrText = ocrAndHash.ocrText
                             contentHash = ocrAndHash.contentHash
                             ocrExecuted++
@@ -396,7 +403,7 @@ class ReceiptScanWorker @AssistedInject constructor(
             )
         )
 
-        showCompletionNotification(scanned, matchedReceipts, requiresReview)
+        runCatching { showCompletionNotification(scanned, matchedReceipts, requiresReview) }
 
         return Result.success(
             workDataOf(
