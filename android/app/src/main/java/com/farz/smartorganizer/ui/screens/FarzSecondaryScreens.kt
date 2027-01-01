@@ -166,13 +166,15 @@ fun TemplatesScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = if (tpl.description.isNotBlank()) tpl.description else tpl.bankName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (tpl.description.isNotBlank()) {
+                                Text(
+                                    text = tpl.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1569,7 +1571,7 @@ fun SettingsScreen(
                                     color = c.textPrimary
                                 )
                                 Text(
-                                    text = "${profile.defaultCurrency} · ${profile.bankKey}",
+                                    text = profile.defaultCurrency,
                                     style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                                     color = c.textMuted
                                 )
@@ -1646,24 +1648,8 @@ fun SettingsScreen(
                             color = c.textMuted
                         )
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            text = BuildConfig.VERSION_NAME,
                             style = MaterialTheme.typography.labelMedium.merge(FarzMonoStyle),
-                            color = c.textPrimary
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_package_label),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textMuted
-                        )
-                        Text(
-                            text = BuildConfig.APPLICATION_ID,
-                            style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                             color = c.textPrimary
                         )
                     }

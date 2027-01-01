@@ -246,8 +246,8 @@ export const GlobalSearchScreen: React.FC = () => {
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
                 lang === 'ar'
-                  ? 'ابحث بالتصنيف، البنك، المبلغ، المرجع، اسم الملف، أو نص OCR...'
-                  : 'Search category, bank, amount, reference, filename, or OCR text...'
+                  ? 'ابحث بالتصنيف، البنك، المبلغ، المرجع، أو اسم الملف...'
+                  : 'Search category, bank, amount, reference, or filename...'
               }
               className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-slate-50 ps-9 pe-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />

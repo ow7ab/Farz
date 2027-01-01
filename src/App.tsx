@@ -60,7 +60,7 @@ const ScreenRouter: React.FC = () => {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="text-sm text-slate-500 dark:text-slate-400">
-          Loading local VaultLens database...
+          Loading FARZ…
         </div>
       </div>
     );

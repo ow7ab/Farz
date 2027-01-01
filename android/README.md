@@ -1,7 +1,7 @@
 # FARZ (فرز) — Native Android Application
 
 **Package ID:** `com.farz.smartorganizer` (frozen permanently for seamless in-place updates)  
-**Current Version:** `1.1.0` (`versionCode = 2`)  
+**Current Version:** `1.2.0` (`versionCode = 3`)  
 **Language:** Kotlin 2.0.21 + Jetpack Compose (Material 3)  
 **Architecture:** MVVM + Hilt + Room (v3) + WorkManager + DataStore  
 **Localization:** Arabic default (`ar`, RTL) + English (`en`, LTR) with live runtime switching (`LocaleHelper` + Android 13+ `locales_config.xml`)  
@@ -59,7 +59,7 @@ Android refuses to install an update over an installed app (forcing you to unins
    - `FARZ_KEY_ALIAS` (default: `farz_release`)
    - `FARZ_KEY_PASSWORD`
 3. Trigger **Release FARZ Android APK** via:
-   - Pushing a version tag (e.g., `git tag v1.1.0 && git push origin v1.1.0`), **or**
+   - Pushing a version tag (e.g., `git tag v1.2.0 && git push origin v1.2.0`), **or**
    - Running it manually from **Actions → Release FARZ Android APK → Run workflow**.
 4. **Migration note**: Moving once from an old ephemeral debug APK to your first permanently signed official release requires one final clean install. Every official release after that updates directly **in-place** while preserving all local receipts, templates, settings, and history.
    - When the 4 secrets are configured, `Build FARZ Android APK` also reuses the same certificate for debug builds so consecutive CI debug builds update in-place without uninstalling!

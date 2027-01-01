@@ -89,8 +89,8 @@ jobs:
 
           # Parse applicationId, defaultVersionCode/versionCode, defaultVersionName/versionName
           APP_ID=$(grep -oE 'applicationId\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "unknown")
-          BASE_VERSION_CODE=$(grep -oE '(defaultVersionCode|versionCode)\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "2")
-          VERSION_NAME=$(grep -oE '(defaultVersionName|versionName)\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "1.1.0")
+          BASE_VERSION_CODE=$(grep -oE '(defaultVersionCode|versionCode)\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "3")
+          VERSION_NAME=$(grep -oE '(defaultVersionName|versionName)\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "1.2.0")
           VERSION_CODE=$((BASE_VERSION_CODE + ${GITHUB_RUN_NUMBER:-0}))
 
           HAS_PERSISTENT_KEY="false"

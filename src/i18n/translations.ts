@@ -14,7 +14,7 @@ export const txTypeLabels: Record<TransactionType, { en: string; ar: string }> =
 
 export const translations = {
   en: {
-    brand: 'VaultLens',
+    brand: 'FARZ',
     nav: {
       overview: 'Overview',
       images: 'Images',
@@ -79,7 +79,7 @@ export const translations = {
       darkMode: 'Dark',
       localOnlyBadge: 'Local Offline Storage',
       platformNote:
-        'This browser workspace runs 100% locally in IndexedDB with zero cloud uploads. Native Android APIs (NotificationListenerService, MediaStore, Room, WorkManager) require building a native APK in Android Studio.',
+        'All files and records are processed privately on your device with no cloud uploads.',
     },
     dashboard: {
       title: 'Organizer Dashboard',
@@ -109,8 +109,8 @@ export const translations = {
       size: 'File Size',
       ocrText: 'Extracted / Tagged Text',
       removeIndexNote:
-        'In a web browser, files imported into the app index are stored inside IndexedDB. Removing them deletes the indexed copy and embeddings from this app without touching your original device gallery files.',
-      duplicateSkipped: 'duplicate image(s) skipped (identical SHA-256 hash).',
+        'Removing imported items deletes them from this app only without touching your original gallery files.',
+      duplicateSkipped: 'duplicate image(s) skipped.',
     },
     banking: {
       title: 'Banking Notifications',
@@ -119,7 +119,7 @@ export const translations = {
       pastePlaceholder:
         'Paste a bank notification in Arabic or English (e.g., "مصرف الراجحي: حوالة واردة بمبلغ 1,250.00 ر.س...")',
       batchHint: 'Separate multiple notifications with a blank line to import them in batch.',
-      otpBlocked: 'Privacy Shield blocked sensitive content (OTP, PIN, password, or CVV). VaultLens never stores authentication codes.',
+      otpBlocked: 'Privacy Shield blocked sensitive content (OTP, PIN, password, or CVV). FARZ never stores authentication codes.',
       deleteNote:
         'Deleting records removes them only from this application\'s local database. Original banking app notifications are never altered.',
       incomingTotal: 'Incoming Total',
@@ -134,7 +134,7 @@ export const translations = {
     },
   },
   ar: {
-    brand: 'VaultLens',
+    brand: 'فرز',
     nav: {
       overview: 'نظرة عامة',
       images: 'الصور',
@@ -199,7 +199,7 @@ export const translations = {
       darkMode: 'داكن',
       localOnlyBadge: 'تخزين محلي بدون إنترنت',
       platformNote:
-        'تعمل بيئة المتصفح هذه محلياً بالكامل عبر IndexedDB بدون رفع أي ملفات أو إشعارات لخوادم خارجية. واجهات أندرويد الأصلية (NotificationListenerService, MediaStore, Room, WorkManager) تتطلب بناء APK أصلي عبر Android Studio.',
+        'تُعالَج جميع الملفات والسجلات بخصوصية تامة داخل جهازك دون رفع أي بيانات.',
     },
     dashboard: {
       title: 'لوحة المنظم الذكي',
@@ -229,8 +229,8 @@ export const translations = {
       size: 'الحجم',
       ocrText: 'النص المستخرج / المضاف',
       removeIndexNote:
-        'في المتصفح، تُخزن الصور المستوردة داخل قاعدة بيانات IndexedDB المحلية. إزالتها تحذف النسخة المفهرسة فقط ولا تمس ملفات المعرض الأصلية على جهازك.',
-      duplicateSkipped: 'صورة مكررة تم تخطيها (تطابق بصمة SHA-256).',
+        'إزالة الصور المستوردة تحذفها من التطبيق فقط ولا تمس ملفات المعرض الأصلية على جهازك.',
+      duplicateSkipped: 'صورة مكررة تم تخطيها.',
     },
     banking: {
       title: 'الإشعارات البنكية',

@@ -166,7 +166,7 @@ export const SettingsScreen: React.FC = () => {
       {/* Data Management */}
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-          {lang === 'ar' ? 'إدارة البيانات المحلية (IndexedDB)' : 'Local Data Management (IndexedDB)'}
+          {lang === 'ar' ? 'إدارة البيانات المحلية' : 'Local Data Management'}
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {categories.length} {lang === 'ar' ? 'تصنيف' : 'categories'} · {samples.length}{' '}
@@ -202,7 +202,7 @@ export const SettingsScreen: React.FC = () => {
         description={
           lang === 'ar'
             ? 'سيتم حذف جميع التصنيفات والعينات المرجعية وفهرس الصور والإشعارات وسجل الفحص نهائياً من المتصفح.'
-            : 'All categories, reference samples, indexed images, banking notifications, saved filters, and scan history will be permanently wiped from IndexedDB.'
+            : 'All categories, reference samples, indexed images, banking notifications, saved filters, and scan history will be permanently removed from this browser.'
         }
         confirmLabel={t.common.clearAllData}
         cancelLabel={t.common.cancel}

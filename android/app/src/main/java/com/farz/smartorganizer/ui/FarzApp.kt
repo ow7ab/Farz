@@ -500,7 +500,6 @@ private fun DashboardScreen(
                         value = analytics.confirmedReceiptCount.toString(),
                         icon = Icons.Rounded.CheckCircle,
                         modifier = Modifier.weight(1f),
-                        caption = stringResource(R.string.dashboard_caption_confirmed),
                         onClick = {
                             viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.HIGH_CONFIDENCE) }
                             onNavigate(FarzScreen.RECEIPTS)
@@ -512,7 +511,6 @@ private fun DashboardScreen(
                         icon = Icons.Rounded.Warning,
                         valueColor = if (analytics.requiresReviewCount > 0) c.warningText else c.textPrimary,
                         modifier = Modifier.weight(1f),
-                        caption = stringResource(R.string.dashboard_caption_review),
                         onClick = {
                             viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.REQUIRES_REVIEW) }
                             onNavigate(FarzScreen.RECEIPTS)
@@ -1520,15 +1518,11 @@ internal fun ReceiptDetailDialog(
                             Text(
                                 text = stringResource(
                                     R.string.detail_score_summary,
-                                    (row.confidence * 100).toInt(),
-                                    (row.visualScore * 100).toInt(),
-                                    (row.layoutScore * 100).toInt(),
-                                    (row.hashScore * 100).toInt(),
-                                    (row.ocrScore * 100).toInt()
+                                    (row.confidence * 100).toInt()
                                 ),
-                                style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
-                                color = c.textMuted,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                style = MaterialTheme.typography.labelMedium.merge(FarzMonoStyle),
+                                color = c.textSecondary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                         val detailReviewReasons = remember(row.missingFieldsCsv, context) {

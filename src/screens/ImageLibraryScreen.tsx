@@ -180,7 +180,7 @@ export const ImageLibraryScreen: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
-              lang === 'ar' ? 'ابحث باسم الملف أو النص المستخرج...' : 'Search filename or OCR text...'
+              lang === 'ar' ? 'ابحث باسم الملف أو النص المستخرج...' : 'Search filename or extracted text...'
             }
             className="min-h-[40px] w-full rounded-lg border border-slate-200 bg-slate-50 ps-9 pe-3 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           />

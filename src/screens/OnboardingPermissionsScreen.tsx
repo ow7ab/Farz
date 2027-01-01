@@ -25,8 +25,8 @@ export const OnboardingScreen: React.FC = () => {
       title: lang === 'ar' ? 'استورد صور المعرض للفحص المحلي' : 'Scan Gallery Images Locally',
       desc:
         lang === 'ar'
-          ? 'يستخرج المحرك خصائص الألوان والحواف (HOG) والبصمة الإدراكية (dHash) ويطابق الصور المقصوصة أو المضغوطة دون رفعها لأي خادم.'
-          : 'Extracts color histograms, mini-HOG edge structure, and perceptual hashes locally to match cropped, resized, or compressed images offline.',
+          ? 'يحلل التطبيق الصور محلياً لمطابقة الصور المشابهة أو المقصوصة أو المضغوطة دون رفعها لأي خادم.'
+          : 'Analyzes images locally to match similar, cropped, resized, or compressed photos without uploading anything.',
       actionLabel: t.nav.imageLibrary,
       screen: 'images' as const,
     },
@@ -86,29 +86,29 @@ export const OnboardingScreen: React.FC = () => {
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">
           {lang === 'ar'
-            ? 'مقارنة بنية المتصفح مع تطبيق أندرويد الأصلي'
-            : 'Web Workspace vs. Native Android Architecture'}
+            ? 'مميزات نسخة الويب وتطبيق أندرويد'
+            : 'Web & Android Capabilities'}
         </h2>
         <div className="mt-4 grid grid-cols-1 gap-4 text-xs text-slate-600 sm:grid-cols-2 dark:text-slate-300">
           <div className="space-y-1.5">
             <p className="font-semibold text-slate-900 dark:text-white">
-              {lang === 'ar' ? 'متاح الآن محلياً في المتصفح' : 'Live in This Web Workspace'}
+              {lang === 'ar' ? 'متاح الآن على جهازك' : 'Available Now'}
             </p>
-            <p>IndexedDB offline storage & schema versioning</p>
-            <p>Canvas HOG + spatial color + dHash multi-crop matching</p>
-            <p>SHA-256 duplicate prevention & incremental index</p>
-            <p>Arabic & English banking notification parser + OTP shield</p>
-            <p>Bulk selection, Recycle Bin undo, safe UTF-8 CSV export</p>
+            <p>{lang === 'ar' ? 'حفظ محلي آمن دون إنترنت' : 'Private offline local storage'}</p>
+            <p>{lang === 'ar' ? 'مطابقة بصرية ذكية للصور المقصوصة والمضغوطة' : 'Smart visual matching for cropped & compressed photos'}</p>
+            <p>{lang === 'ar' ? 'اكتشاف تلقائي للصور المكررة' : 'Automatic duplicate photo detection'}</p>
+            <p>{lang === 'ar' ? 'قراءة الإشعارات البنكية وحجب رموز التحقق' : 'Bilingual bank alert parsing & OTP protection'}</p>
+            <p>{lang === 'ar' ? 'تحديد متعدد وسلة محذوفات وتصدير التقارير' : 'Bulk actions, recycle bin undo, and CSV export'}</p>
           </div>
           <div className="space-y-1.5">
             <p className="font-semibold text-slate-900 dark:text-white">
-              {lang === 'ar' ? 'يتطلب Android Studio (APK أصلي)' : 'Requires Native Android Studio (APK)'}
+              {lang === 'ar' ? 'إضافات تطبيق أندرويد' : 'Added in Android App'}
             </p>
-            <p>NotificationListenerService (live background interception)</p>
-            <p>MediaStore & scoped storage deletion consent prompts</p>
-            <p>WorkManager periodic background gallery scanning</p>
-            <p>Room Database + SQLCipher hardware-backed encryption</p>
-            <p>ML Kit Text Recognition (Arabic/Latin) + TFLite MobileNetV3</p>
+            <p>{lang === 'ar' ? 'متابعة الإشعارات البنكية فور وصولها' : 'Live incoming bank alert monitoring'}</p>
+            <p>{lang === 'ar' ? 'حذف آمن للصور بموافقة النظام' : 'Safe photo deletion with system confirmation'}</p>
+            <p>{lang === 'ar' ? 'فحص دوري تلقائي للمعرض في الخلفية' : 'Automatic background gallery scanning'}</p>
+            <p>{lang === 'ar' ? 'قاعدة بيانات محلية مشفّرة بالكامل' : 'Encrypted on-device storage'}</p>
+            <p>{lang === 'ar' ? 'تعرف متقدم على نصوص الإيصالات دون إنترنت' : 'Offline receipt text recognition'}</p>
           </div>
         </div>
 
@@ -150,7 +150,7 @@ export const PermissionsScreen: React.FC = () => {
       state: lang === 'ar' ? 'عند اختيار الملفات يدوياً' : 'On-demand via File Picker',
       desc:
         lang === 'ar'
-          ? 'يصل التطبيق فقط للصور التي تختارها صراحةً، وتُحفظ بصماتها البصرية محلياً داخل IndexedDB.'
+          ? 'يصل التطبيق فقط للصور التي تختارها صراحةً، وتُعالَج محلياً بالكامل دون تعديل الأصل.'
           : 'Only files you explicitly select are processed locally. Original device gallery photos are never uploaded or altered.',
     },
     {
@@ -165,35 +165,35 @@ export const PermissionsScreen: React.FC = () => {
     {
       icon: Bell,
       title: lang === 'ar' ? 'الوصول إلى الإشعارات البنكية' : 'Banking Notification Access',
-      state: lang === 'ar' ? 'استيراد يدوي في المتصفح' : 'Manual paste/import (Web)',
+      state: lang === 'ar' ? 'استيراد يدوي في المتصفح' : 'Manual import on web',
       desc:
         lang === 'ar'
-          ? 'في بيئة الويب لا يمكن اعتراض إشعارات النظام تلقائياً. في نسخة أندرويد يُستخدم NotificationListenerService بموافقة المستخدم الصريحة.'
-          : 'Web browsers cannot read OS notifications. On Android, this maps to NotificationListenerService enabled explicitly by the user in System Settings.',
+          ? 'في المتصفح يتم لصق الإشعارات يدوياً، بينما يدعم تطبيق أندرويد قراءتها تلقائياً بعد موافقتك.'
+          : 'On the web, alerts are imported manually. On Android, automatic reading requires your explicit permission.',
     },
     {
       icon: Trash2,
       title: lang === 'ar' ? 'صلاحية حذف الوسائط' : 'Media Deletion Safety',
-      state: lang === 'ar' ? 'حذف من الفهرس فقط' : 'Index-only in browser',
+      state: lang === 'ar' ? 'حذف من التطبيق فقط' : 'App-only in browser',
       desc:
         lang === 'ar'
-          ? 'حذف الصور في التطبيق يزيلها من الفهرس المحلي فقط مع نافذة تأكيد وسلة محذوفات للتراجع.'
-          : 'Deleting images removes only the indexed entry inside VaultLens, with confirmation dialogs and Undo via Recycle Bin.',
+          ? 'حذف الصور يزيلها من التطبيق فقط مع نافذة تأكيد وسلة محذوفات للتراجع.'
+          : 'Deleting images removes them only from FARZ, with confirmation dialogs and undo support.',
     },
     {
       icon: ShieldCheck,
-      title: lang === 'ar' ? 'التعرف المحلي على النصوص (OCR)' : 'On-Device OCR Capability',
+      title: lang === 'ar' ? 'التعرف المحلي على النصوص' : 'On-Device Text Reading',
       state: textDetectorSupported
         ? lang === 'ar'
-          ? 'مدعوم محلياً (TextDetector)'
-          : 'Available (Browser TextDetector)'
+          ? 'مدعوم محلياً'
+          : 'Available on device'
         : lang === 'ar'
-          ? 'غير مدعوم في هذا المتصفح (متاح الوسم اليدوي)'
-          : 'Unavailable in this browser (manual tags supported)',
+          ? 'متاح الوسم اليدوي'
+          : 'Manual tags supported',
       desc:
         lang === 'ar'
-          ? 'لا تُرسل أي صورة لخدمات OCR سحابية؛ يُستخدم محرك الجهاز المحلي إن كان مدعوماً.'
-          : 'Zero cloud OCR requests are made. VaultLens checks for the browser-native TextDetector API and lets you tag searchable text locally.',
+          ? 'لا تُرسل أي صورة إلى خوادم خارجية؛ تُقرأ النصوص محلياً داخل جهازك متى كان ذلك مدعوماً.'
+          : 'No images are sent to external servers. Text is read locally when supported, and you can always edit tags manually.',
     },
   ];
 
@@ -205,8 +205,8 @@ export const PermissionsScreen: React.FC = () => {
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           {lang === 'ar'
-            ? 'لا يطلب التطبيق صلاحيات غير ضرورية، ولا يجمع كلمات المرور أو رموز OTP أبداً.'
-            : 'Least-privilege privacy model. VaultLens never collects passwords, PINs, CVVs, or OTP codes.'}
+            ? 'لا يطلب التطبيق صلاحيات غير ضرورية، ولا يجمع كلمات المرور أو رموز التحقق أبداً.'
+            : 'Only essential permissions are requested. FARZ never collects passwords, PINs, CVVs, or OTP codes.'}
         </p>
       </div>
 

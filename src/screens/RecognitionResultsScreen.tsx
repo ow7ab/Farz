@@ -106,8 +106,6 @@ export const RecognitionResultsScreen: React.FC = () => {
                           <span className="font-mono font-medium tabular-nums">
                             {formatPercent(top.score)}
                           </span>
-                          {' '}
-                          (HOG {formatPercent(top.edgeScore)} / Color {formatPercent(top.colorScore)})
                         </>
                       )}
                     </p>

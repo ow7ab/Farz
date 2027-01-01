@@ -173,8 +173,8 @@ export const AddTemplateScreen: React.FC = () => {
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           {lang === 'ar'
-            ? 'قدّم عينة أو عدة عينات مرجعية ليحللها المحرك محلياً ويستخرج خصائصها البصرية.'
-            : 'Provide one or more reference images. VaultLens extracts visual embeddings locally to match similar, cropped, resized, and compressed images.'}
+            ? 'قدّم عينة أو عدة عينات مرجعية للتعرف على الصور المشابهة تلقائياً.'
+            : 'Provide one or more sample images so FARZ can recognize similar, cropped, resized, or compressed photos locally.'}
         </p>
       </div>
 

@@ -152,11 +152,11 @@ export const ImagePreviewModal: React.FC<ImagePreviewModalProps> = ({
               </h4>
               <div className="mt-2.5 space-y-2 text-xs">
                 {[
-                  { label: settings.language === 'ar' ? 'تخطيط الحواف (HOG)' : 'Edge Structure (HOG)', value: topCandidate.edgeScore },
-                  { label: settings.language === 'ar' ? 'توزيع الألوان' : 'Color Histogram', value: topCandidate.colorScore },
-                  { label: settings.language === 'ar' ? 'البنية الضوئية' : 'Spatial Layout', value: topCandidate.layoutScore },
-                  { label: settings.language === 'ar' ? 'البصمة الإدراكية (dHash)' : 'Perceptual Hash (dHash)', value: topCandidate.hashScore },
-                  { label: settings.language === 'ar' ? 'تطابق النص' : 'Text Overlap', value: topCandidate.textScore },
+                  { label: settings.language === 'ar' ? 'تخطيط الشكل' : 'Visual Layout', value: topCandidate.edgeScore },
+                  { label: settings.language === 'ar' ? 'توزيع الألوان' : 'Color Balance', value: topCandidate.colorScore },
+                  { label: settings.language === 'ar' ? 'توزيع العناصر' : 'Structure Match', value: topCandidate.layoutScore },
+                  { label: settings.language === 'ar' ? 'بصمة الصورة' : 'Image Match', value: topCandidate.hashScore },
+                  { label: settings.language === 'ar' ? 'تطابق النص' : 'Text Match', value: topCandidate.textScore },
                 ].map((metric) => (
                   <div key={metric.label}>
                     <div className="flex justify-between text-slate-600 dark:text-slate-300">
@@ -187,7 +187,7 @@ export const ImagePreviewModal: React.FC<ImagePreviewModalProps> = ({
               placeholder={
                 settings.language === 'ar'
                   ? 'أضف نصاً مستخرجاً أو كلمات مفتاحية لتحسين البحث...'
-                  : 'Add OCR text or keywords to improve matching and search...'
+                  : 'Add keywords or extracted text to improve search...'
               }
               className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />

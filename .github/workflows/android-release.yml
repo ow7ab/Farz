@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "Release version name (e.g. 1.1.0). Leave empty to use build.gradle.kts default."
+        description: "Release version name (e.g. 1.2.0). Leave empty to use build.gradle.kts default."
         required: false
         type: string
       version_code:
@@ -63,8 +63,8 @@ jobs:
           APP_MODULE_NAME="${APP_MODULE_NAME#./}"
           APP_MODULE_NAME="${APP_MODULE_NAME#/}"
           APP_ID=$(grep -oE 'applicationId\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/')
-          BASE_VERSION_CODE=$(grep -oE '(defaultVersionCode|versionCode)\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "2")
-          BASE_VERSION_NAME=$(grep -oE '(defaultVersionName|versionName)\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "1.1.0")
+          BASE_VERSION_CODE=$(grep -oE '(defaultVersionCode|versionCode)\s*=?\s*[0-9]+' "$APP_GRADLE" | head -n 1 | grep -oE '[0-9]+' || echo "3")
+          BASE_VERSION_NAME=$(grep -oE '(defaultVersionName|versionName)\s*=?\s*"[^"]+"' "$APP_GRADLE" | head -n 1 | sed -E 's/.*"([^"]+)"/\1/' || echo "1.2.0")
 
           # Resolve versionName: explicit input -> git tag (strip leading 'v') -> build.gradle.kts default
           VERSION_NAME="$BASE_VERSION_NAME"

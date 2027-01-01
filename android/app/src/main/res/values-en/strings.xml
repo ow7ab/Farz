@@ -66,7 +66,7 @@
     <!-- Dashboard -->
     <string name="dashboard_subtitle">Offline financial transfer receipt scanning and analytics</string>
     <string name="dashboard_first_run_title">Your local receipt organizer is ready</string>
-    <string name="dashboard_first_run_desc">Create a receipt template from a sample photo, then scan your gallery to detect receipts and compute exact incoming and outgoing totals offline.</string>
+    <string name="dashboard_first_run_desc">Add a sample receipt template, then scan your gallery to organize receipts and calculate incoming and outgoing totals.</string>
     <string name="dashboard_cashflow_title">Cashflow by Currency</string>
     <string name="dashboard_recent_receipts">Recent Receipts</string>
     <string name="dashboard_caption_confirmed">Confirmed</string>
@@ -88,19 +88,19 @@
     <string name="perm_full">Full Gallery Access</string>
     <string name="perm_partial">Partial Access (Selected Photos Only)</string>
     <string name="perm_denied">Gallery Access Denied</string>
-    <string name="perm_screen_subtitle">Least-privilege offline privacy model. Zero cloud uploads or external permissions.</string>
+    <string name="perm_screen_subtitle">Only essential permissions are requested to keep your data private on this device.</string>
     <string name="perm_library_title">Photo Library Access</string>
-    <string name="perm_library_desc">Uses official Android MediaStore APIs to scan accessible gallery photos strictly on-device.</string>
-    <string name="perm_notif_title">Background Scan Notification</string>
-    <string name="perm_notif_desc">Shows live progress and a stop action while the foreground scan worker runs.</string>
+    <string name="perm_library_desc">Indexes receipt photos on your device without uploading any files.</string>
+    <string name="perm_notif_title">Scan Progress Notification</string>
+    <string name="perm_notif_desc">Displays scan progress and a stop button while scanning continues in the background.</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_not_granted">Not granted</string>
     <string name="perm_delete_title">Safe Media Deletion</string>
     <string name="perm_delete_badge">System Consent</string>
-    <string name="perm_delete_desc">Permanent deletion always uses official Android system confirmation, with an app-only archive alternative.</string>
-    <string name="perm_offline_title">Strict Offline Processing</string>
-    <string name="perm_offline_badge">No Internet Permission</string>
-    <string name="perm_offline_desc">The app manifest declares zero INTERNET permission. Bundled ML Kit handles Latin OCR offline; Arabic-only receipts may need review.</string>
+    <string name="perm_delete_desc">Permanent deletion always requires system confirmation, with an option to remove from the app only.</string>
+    <string name="perm_offline_title">Offline Privacy</string>
+    <string name="perm_offline_badge">Offline Only</string>
+    <string name="perm_offline_desc">All processing stays strictly on your device with no internet access. Some Arabic receipts may need a quick review.</string>
 
     <!-- Direction & Status -->
     <string name="dir_incoming">Incoming</string>
@@ -111,7 +111,7 @@
     <string name="status_unrecognized">Not Recognized</string>
     <string name="status_possible">Possible</string>
     <string name="status_confirmed">Confirmed</string>
-    <string name="badge_duplicate">DUP</string>
+    <string name="badge_duplicate">Duplicate</string>
 
     <!-- Date Presets -->
     <string name="preset_today">Today</string>
@@ -123,7 +123,7 @@
     <string name="preset_this_year">This Year</string>
 
     <!-- Privacy & Scanning -->
-    <string name="privacy_banner">FARZ operates strictly offline. Receipt images and OCR text never leave your device, and all financial totals use exact integer minor currency units.</string>
+    <string name="privacy_banner">All receipts are processed privately on your device with no internet access and exact totals.</string>
     <string name="scan_channel_name">Background Gallery Scan</string>
     <string name="scan_channel_desc">Progress notification while FARZ scans receipts in the background</string>
     <string name="scan_notif_title">Scanning receipt photos…</string>
@@ -143,27 +143,27 @@
     <string name="delete_dialog_desc">Choose how to remove %1$d receipt(s):\n• Permanent Delete removes the original photos from your gallery (with system confirmation) and from FARZ.\n• Remove from App Only keeps original photos untouched in your gallery.</string>
     <string name="delete_no_valid_uris">No valid gallery URIs found to delete</string>
     <string name="delete_completed_count">Deleted %1$d image(s) permanently</string>
-    <string name="delete_permission_denied">Storage permission denied — photos were not deleted</string>
+    <string name="delete_permission_denied">Deletion permission was denied — no photos were removed</string>
     <string name="delete_cancelled">Permanent deletion cancelled</string>
-    <string name="delete_unable_create_request">Unable to create delete request</string>
+    <string name="delete_unable_create_request">Could not start deletion. Please try again.</string>
     <string name="delete_failed_generic">Failed to delete image</string>
 
     <string name="detail_title">Receipt Details &amp; Correction</string>
-    <string name="detail_score_summary">Confidence: %1$d%% · Visual %2$d%% · Layout %3$d%% · dHash %4$d%% · OCR %5$d%%</string>
+    <string name="detail_score_summary">Match accuracy: %1$d%%</string>
     <string name="detail_why_review">Why this needs review:</string>
     <string name="detail_field_bank">Bank</string>
     <string name="detail_field_amount">Amount</string>
     <string name="detail_field_currency">Currency</string>
-    <string name="detail_field_date_label">Date (YYYY-MM-DD)</string>
-    <string name="detail_field_time_label">Time (HH:mm)</string>
+    <string name="detail_field_date_label">Date</string>
+    <string name="detail_field_time_label">Time</string>
     <string name="detail_field_reference">Reference</string>
     <string name="detail_field_sender">Sender</string>
     <string name="detail_field_recipient">Recipient</string>
-    <string name="detail_raw_ocr">Raw OCR Text:</string>
-    <string name="detail_audit_trail">Audit Trail:</string>
+    <string name="detail_raw_ocr">Extracted Text:</string>
+    <string name="detail_audit_trail">Edit History:</string>
 
     <!-- Review Reasons -->
-    <string name="reason_arabic_ocr_limited">Limited offline Arabic OCR text</string>
+    <string name="reason_arabic_ocr_limited">Limited Arabic text recognition</string>
     <string name="reason_missing_amount">Amount not clearly extracted</string>
     <string name="reason_missing_currency">Currency not explicit in text</string>
     <string name="reason_missing_date">Transaction date missing</string>
@@ -194,14 +194,14 @@
     <string name="dup_visual_match">High visual similarity</string>
 
     <!-- Templates & Add Template -->
-    <string name="templates_subtitle">Manage reference receipt templates, sample images, and match thresholds.</string>
+    <string name="templates_subtitle">Manage reference templates and adjust matching sensitivity.</string>
     <string name="templates_empty_title">No receipt templates yet</string>
     <string name="templates_empty_desc">Add a sample receipt image so FARZ can recognize matching receipts across your gallery offline.</string>
     <string name="templates_delete_title">Delete Template</string>
     <string name="templates_delete_desc">Delete template \"%1$s\"? Previously scanned gallery photos will not be deleted.</string>
     <string name="templates_match_stats">%1$d matched · %2$d samples</string>
     <string name="templates_threshold_label">Confidence threshold</string>
-    <string name="add_template_subtitle">Select one or more reference receipt photos to extract local visual and OCR features.</string>
+    <string name="add_template_subtitle">Choose one or more sample receipt photos to recognize matching receipts automatically.</string>
     <string name="add_template_name_label">Template Name *</string>
     <string name="add_template_name_hint">e.g., Al Rajhi Outgoing</string>
     <string name="add_template_bank_label">Bank Name *</string>
@@ -214,7 +214,7 @@
     <string name="add_template_replace_samples">Replace previous samples</string>
 
     <!-- Reports -->
-    <string name="reports_subtitle">Multi-currency cashflow summaries with offline PDF, CSV, and Excel exports.</string>
+    <string name="reports_subtitle">Currency cashflow summaries with PDF, CSV, and Excel export.</string>
     <string name="reports_empty_title">No financial data in this period</string>
     <string name="reports_empty_desc">Adjust the date filter or scan your gallery to generate summaries.</string>
     <string name="reports_breakdown_title">Period Breakdown</string>
@@ -226,7 +226,7 @@
     <string name="reports_period_range">%1$s to %2$s</string>
     <string name="reports_title_doc">FARZ - Financial Receipt Report</string>
     <string name="reports_doc_summary">Period: %1$s  |  Confirmed: %2$d  |  Review: %3$d</string>
-    <string name="reports_doc_totals_heading">Totals Grouped by Currency (Exact Minor Units)</string>
+    <string name="reports_doc_totals_heading">Totals by Currency</string>
     <string name="reports_doc_continued">FARZ Report (cont. page %1$d)</string>
     <string name="reports_col_period">Report Period</string>
     <string name="reports_col_currency">Currency</string>
@@ -245,17 +245,17 @@
     <string name="reports_col_recipient">Recipient</string>
     <string name="reports_col_status">Status</string>
     <string name="reports_col_confirmed">Confirmed</string>
-    <string name="reports_col_duplicate">DuplicateExcluded</string>
+    <string name="reports_col_duplicate">Excluded Duplicate</string>
     <string name="reports_yes">Yes</string>
     <string name="reports_no">No</string>
-    <string name="reports_missing">MISSING</string>
+    <string name="reports_missing">Not provided</string>
 
     <!-- Search -->
-    <string name="search_subtitle">Search across receipts, templates, banks, references, and OCR text.</string>
-    <string name="search_placeholder">Search bank, reference, sender, recipient, or OCR text…</string>
+    <string name="search_subtitle">Search across receipts, templates, banks, references, and extracted text.</string>
+    <string name="search_placeholder">Search bank, reference, sender, or recipient…</string>
 
     <!-- Scan History -->
-    <string name="history_subtitle">History of incremental gallery scans, skipped files, and matches.</string>
+    <string name="history_subtitle">Overview of previous gallery scans and matching results.</string>
     <string name="history_empty_desc">Scan sessions will appear here after your first gallery scan.</string>
     <string name="history_status_completed">Completed</string>
     <string name="history_status_running">Running</string>
@@ -263,11 +263,11 @@
     <string name="history_status_failed">Failed</string>
     <string name="history_trigger_manual">Manual scan</string>
     <string name="history_trigger_rescan">Full rescan</string>
-    <string name="history_stats_row1">%1$s · scanned=%2$d · new=%3$d · skipped=%4$d</string>
-    <string name="history_stats_row2">matched=%1$d · review=%2$d · dup=%3$d · missing=%4$d</string>
+    <string name="history_stats_row1">%1$s · %2$d scanned · %3$d new · %4$d skipped</string>
+    <string name="history_stats_row2">Matched: %1$d · Review: %2$d · Duplicate: %3$d · Unavailable: %4$d</string>
 
     <!-- Settings -->
-    <string name="settings_subtitle">Configure language, appearance, matching thresholds, bank profiles, and local storage.</string>
+    <string name="settings_subtitle">Customize language, appearance, matching preferences, and local data.</string>
     <string name="settings_lang_appearance">Language &amp; Appearance</string>
     <string name="settings_language">Language</string>
     <string name="settings_theme">Theme</string>
@@ -275,14 +275,13 @@
     <string name="settings_recognition">Recognition Thresholds</string>
     <string name="settings_auto_match">Auto-Match Threshold</string>
     <string name="settings_review_floor">Review Queue Floor</string>
-    <string name="settings_ocr_note">All images and OCR text stay strictly on-device. Bundled ML Kit supports Latin script offline; Arabic-only receipts may require manual review.</string>
+    <string name="settings_ocr_note">These thresholds balance automatic matching with manual review when needed.</string>
     <string name="settings_banks">Supported Bank Profiles</string>
     <string name="settings_local_data">Local Data Management</string>
     <string name="settings_local_stats">%1$d templates · %2$d indexed photos · %3$d saved receipts</string>
     <string name="settings_clear_desc">All locally saved templates, receipts, transactions, and audit logs will be permanently deleted.</string>
     <string name="settings_clear_note">Your original photos in the device gallery will not be touched.</string>
-    <string name="settings_about">About &amp; Updates</string>
+    <string name="settings_about">About</string>
     <string name="settings_version_label">Version</string>
-    <string name="settings_package_label">Package ID</string>
-    <string name="settings_update_note">All receipts and templates stay preserved across updates when installing an official release signed with the same certificate.</string>
+    <string name="settings_update_note">Your receipts and templates remain safely preserved when updating to official releases.</string>
 </resources>

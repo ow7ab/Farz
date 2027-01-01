@@ -10,8 +10,8 @@ android {
     namespace = "com.farz.smartorganizer"
     compileSdk = 35
 
-    val defaultVersionCode = 2
-    val defaultVersionName = "1.1.0"
+    val defaultVersionCode = 3
+    val defaultVersionName = "1.2.0"
     val ciVersionCode = System.getenv("FARZ_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 }
     val ciVersionName = System.getenv("FARZ_VERSION_NAME")?.takeIf { it.isNotBlank() }
 
