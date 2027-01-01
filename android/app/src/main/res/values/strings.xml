@@ -10,10 +10,10 @@
     <string name="nav_templates">القوالب</string>
     <string name="nav_reports">التقارير</string>
     <string name="nav_settings">الإعدادات</string>
-    <string name="nav_search">بحث شامل</string>
+    <string name="nav_search">بحث</string>
     <string name="nav_more">المزيد</string>
     <string name="nav_scan_history">سجل الفحص</string>
-    <string name="nav_permissions">الخصوصية والصلاحيات</string>
+    <string name="nav_permissions">الخصوصية</string>
     <string name="nav_add_template">إضافة قالب</string>
     <string name="nav_overview">نظرة عامة</string>
     <string name="nav_tools">الأدوات</string>
@@ -147,6 +147,12 @@
     <string name="delete_cancelled">تم إلغاء الحذف النهائي</string>
     <string name="delete_unable_create_request">تعذر بدء عملية الحذف عبر النظام</string>
     <string name="delete_failed_generic">فشل حذف الصورة</string>
+    <string name="filter_duplicates">المكررة</string>
+    <string name="action_delete_duplicates_gallery">حذف المكررة من الاستديو</string>
+    <string name="action_delete_single_from_gallery">حذف من الاستديو</string>
+    <string name="delete_duplicates_title">حذف الصور المكررة من الاستديو</string>
+    <string name="delete_duplicates_desc">سيتم حذف %1$d صورة مكررة نهائياً من الاستديو مع الاحتفاظ بالصورة الأصلية. سيعرض النظام نافذة تأكيد قبل الحذف.</string>
+    <string name="delete_duplicates_empty">لا توجد صور مكررة متاحة للحذف</string>
 
     <string name="detail_title">تفاصيل الإيصال والتصحيح</string>
     <string name="detail_score_summary">دقة المطابقة: %1$d%%</string>

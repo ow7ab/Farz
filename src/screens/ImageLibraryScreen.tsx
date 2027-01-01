@@ -13,6 +13,7 @@ import { getTranslations } from '../i18n/translations';
 import { formatBytes, formatPercent } from '../utils/format';
 import { ImagePreviewModal } from '../components/ImagePreviewModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { dHashSimilarity } from '../services/visionEngine';
 
 export const ImageLibraryScreen: React.FC = () => {
   const {
@@ -43,9 +44,38 @@ export const ImageLibraryScreen: React.FC = () => {
     return Array.from(set).sort();
   }, [images]);
 
+  const duplicateIds = useMemo(() => {
+    const dupSet = new Set<string>();
+    const seenByHash = new Map<string, string>();
+    const ordered = [...images].sort((a, b) => a.indexedAt - b.indexedAt);
+    const originals: IndexedImage[] = [];
+    for (const img of ordered) {
+      if (img.contentHash && seenByHash.has(img.contentHash)) {
+        dupSet.add(img.id);
+        continue;
+      }
+      const isVisualDup = originals.some(
+        (orig) =>
+          img.embedding?.dHash &&
+          orig.embedding?.dHash &&
+          dHashSimilarity(img.embedding.dHash, orig.embedding.dHash) >= 0.94
+      );
+      if (isVisualDup) {
+        dupSet.add(img.id);
+      } else {
+        if (img.contentHash) seenByHash.set(img.contentHash, img.id);
+        originals.push(img);
+      }
+    }
+    return dupSet;
+  }, [images]);
+
   const filteredImages = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = images.filter((img) => {
+      if (selectedCategoryFilter === 'duplicates' && !duplicateIds.has(img.id)) {
+        return false;
+      }
       if (selectedCategoryFilter === 'unclassified' && img.matchStatus !== 'unclassified') {
         return false;
       }
@@ -54,6 +84,7 @@ export const ImageLibraryScreen: React.FC = () => {
       }
       if (
         selectedCategoryFilter !== 'all' &&
+        selectedCategoryFilter !== 'duplicates' &&
         selectedCategoryFilter !== 'unclassified' &&
         selectedCategoryFilter !== 'needs_review' &&
         img.categoryId !== selectedCategoryFilter
@@ -83,7 +114,7 @@ export const ImageLibraryScreen: React.FC = () => {
       const catB = categories.find((c) => c.id === b.categoryId)?.name ?? 'ZZZ';
       return catA.localeCompare(catB);
     });
-  }, [images, categories, selectedCategoryFilter, formatFilter, dateFilter, query, sortBy]);
+  }, [images, categories, duplicateIds, selectedCategoryFilter, formatFilter, dateFilter, query, sortBy]);
 
   const selectedBytes = useMemo(() => {
     let sum = 0;
@@ -147,6 +178,21 @@ export const ImageLibraryScreen: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {duplicateIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedIds(new Set(duplicateIds));
+                setConfirmDeleteOpen(true);
+              }}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-100 whitespace-nowrap dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+            >
+              <Trash2 className="h-4 w-4" />
+              {lang === 'ar'
+                ? `حذف المكررة (${duplicateIds.size})`
+                : `Delete Duplicates (${duplicateIds.size})`}
+            </button>
+          )}
           {images.length > 0 && (
             <button
               type="button"
@@ -193,6 +239,9 @@ export const ImageLibraryScreen: React.FC = () => {
           aria-label="Category filter"
         >
           <option value="all">{t.images.allCategories}</option>
+          <option value="duplicates">
+            {lang === 'ar' ? `المكررة (${duplicateIds.size})` : `Duplicates (${duplicateIds.size})`}
+          </option>
           <option value="needs_review">{t.common.needsReview}</option>
           <option value="unclassified">{t.common.unclassified}</option>
           {categories.map((cat) => (

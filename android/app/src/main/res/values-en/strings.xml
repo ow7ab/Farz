@@ -13,7 +13,7 @@
     <string name="nav_search">Search</string>
     <string name="nav_more">More</string>
     <string name="nav_scan_history">Scan History</string>
-    <string name="nav_permissions">Privacy &amp; Access</string>
+    <string name="nav_permissions">Privacy</string>
     <string name="nav_add_template">Add Template</string>
     <string name="nav_overview">Overview</string>
     <string name="nav_tools">Tools</string>
@@ -147,6 +147,12 @@
     <string name="delete_cancelled">Permanent deletion cancelled</string>
     <string name="delete_unable_create_request">Could not start deletion. Please try again.</string>
     <string name="delete_failed_generic">Failed to delete image</string>
+    <string name="filter_duplicates">Duplicates</string>
+    <string name="action_delete_duplicates_gallery">Delete Duplicates from Gallery</string>
+    <string name="action_delete_single_from_gallery">Delete from Gallery</string>
+    <string name="delete_duplicates_title">Delete Duplicate Photos from Gallery</string>
+    <string name="delete_duplicates_desc">%1$d duplicate photo(s) will be permanently deleted from your gallery while keeping the original photo. System confirmation will be requested.</string>
+    <string name="delete_duplicates_empty">No duplicate photos available to delete</string>
 
     <string name="detail_title">Receipt Details &amp; Correction</string>
     <string name="detail_score_summary">Match accuracy: %1$d%%</string>

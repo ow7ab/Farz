@@ -292,7 +292,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           type="button"
           onClick={() => setMoreOpen(true)}
           className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-            moreOpen ? 'text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
+            moreOpen || !(['dashboard', 'images', 'notifications', 'search'] as ScreenId[]).includes(activeScreen)
+              ? 'text-blue-700 dark:text-blue-400'
+              : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <Menu className="h-5 w-5" />
@@ -300,7 +302,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </button>
       </nav>
 
-      {/* Mobile More Bottom Sheet */}
+      {/* Mobile More Bottom Sheet (secondary screens only — no duplicate primary tabs) */}
       {moreOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs lg:hidden"
@@ -327,6 +329,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <div className="grid grid-cols-2 gap-2">
               {navGroups
                 .flatMap((g) => g.items)
+                .filter(
+                  (item) =>
+                    !(
+                      ['dashboard', 'images', 'notifications', 'search'] as ScreenId[]
+                    ).includes(item.id)
+                )
                 .map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.id);

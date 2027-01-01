@@ -182,24 +182,13 @@ fun FarzApp(viewModel: FarzViewModel) {
     )
 
     val allMoreItems = listOf(
-        FarzNavEntry(FarzScreen.DASHBOARD.id, stringResource(FarzScreen.DASHBOARD.labelRes), FarzScreen.DASHBOARD.icon),
-        FarzNavEntry(
-            FarzScreen.RECEIPTS.id,
-            stringResource(FarzScreen.RECEIPTS.labelRes),
-            FarzScreen.RECEIPTS.icon,
-            badgeCount = analytics.requiresReviewCount
-        ),
-        FarzNavEntry(FarzScreen.TEMPLATES.id, stringResource(FarzScreen.TEMPLATES.labelRes), FarzScreen.TEMPLATES.icon),
-        FarzNavEntry(FarzScreen.ADD_TEMPLATE.id, stringResource(FarzScreen.ADD_TEMPLATE.labelRes), FarzScreen.ADD_TEMPLATE.icon),
         FarzNavEntry(FarzScreen.REPORTS.id, stringResource(FarzScreen.REPORTS.labelRes), FarzScreen.REPORTS.icon),
-        FarzNavEntry(FarzScreen.SEARCH.id, stringResource(FarzScreen.SEARCH.labelRes), FarzScreen.SEARCH.icon),
         FarzNavEntry(FarzScreen.SCAN_HISTORY.id, stringResource(FarzScreen.SCAN_HISTORY.labelRes), FarzScreen.SCAN_HISTORY.icon),
         FarzNavEntry(FarzScreen.PERMISSIONS.id, stringResource(FarzScreen.PERMISSIONS.labelRes), FarzScreen.PERMISSIONS.icon),
         FarzNavEntry(FarzScreen.SETTINGS.id, stringResource(FarzScreen.SETTINGS.labelRes), FarzScreen.SETTINGS.icon)
     )
 
     val isMoreRouteActive = activeScreen in setOf(
-        FarzScreen.ADD_TEMPLATE,
         FarzScreen.REPORTS,
         FarzScreen.SCAN_HISTORY,
         FarzScreen.PERMISSIONS,
@@ -904,12 +893,23 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
     val filteredRows by viewModel.filteredRows.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val selectedIds by viewModel.selection.selectedIds.collectAsStateWithLifecycle()
+    val allRows by viewModel.archiveRows.collectAsStateWithLifecycle()
     val duplicates by viewModel.duplicateCandidates.collectAsStateWithLifecycle()
     val deleteMessage by viewModel.deleteMessage.collectAsStateWithLifecycle()
     val pendingDuplicates = duplicates.filter { it.resolution == DuplicateResolution.PENDING }
 
+    // Safety invariant: never auto-target a photo marked as primary/original for deletion.
+    val pendingDupPrimaryIds = pendingDuplicates.map { it.primaryTransactionId }.toSet()
+    val pendingDupIds = pendingDuplicates.map { it.duplicateTransactionId }.toSet() - pendingDupPrimaryIds
+    val pendingDupRows = allRows.filter { it.transactionId in pendingDupIds }
+    val excludedDupRows = allRows.filter { it.isDuplicateExcluded && it.transactionId !in pendingDupPrimaryIds }
+    val removableDupRows = (pendingDupRows + excludedDupRows).distinctBy { it.imageId }
+    val allDupTxIds = (pendingDupIds + excludedDupRows.map { it.transactionId }).toSet()
+
     var activeDetailRow by remember { mutableStateOf<ReceiptArchiveRow?>(null) }
     var showDeleteChoiceDialog by remember { mutableStateOf(false) }
+    var showDuplicatesOnly by remember { mutableStateOf(false) }
+    var duplicateDeleteTargets by remember { mutableStateOf<List<ReceiptArchiveRow>>(emptyList()) }
 
     if (activeDetailRow != null) {
         ReceiptDetailDialog(
@@ -917,6 +917,22 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
             viewModel = viewModel,
             isArabic = isArabic,
             onDismiss = { activeDetailRow = null }
+        )
+    }
+
+    if (duplicateDeleteTargets.isNotEmpty()) {
+        FarzConfirmDialog(
+            title = stringResource(R.string.delete_duplicates_title),
+            description = stringResource(R.string.delete_duplicates_desc, duplicateDeleteTargets.size),
+            confirmLabel = stringResource(R.string.action_delete_permanent),
+            cancelLabel = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                val targets = duplicateDeleteTargets
+                duplicateDeleteTargets = emptyList()
+                viewModel.requestPermanentDeleteRows(targets)
+            },
+            onDismiss = { duplicateDeleteTargets = emptyList() }
         )
     }
 
@@ -1069,8 +1085,9 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
         ) {
             FarzFilterChipButton(
                 label = stringResource(R.string.dir_incoming),
-                selected = filter.direction == TransactionDirection.INCOMING,
+                selected = !showDuplicatesOnly && filter.direction == TransactionDirection.INCOMING,
                 onClick = {
+                    showDuplicatesOnly = false
                     viewModel.updateFilter {
                         it.copy(direction = if (it.direction == TransactionDirection.INCOMING) null else TransactionDirection.INCOMING)
                     }
@@ -1078,8 +1095,9 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
             )
             FarzFilterChipButton(
                 label = stringResource(R.string.dir_outgoing),
-                selected = filter.direction == TransactionDirection.OUTGOING,
+                selected = !showDuplicatesOnly && filter.direction == TransactionDirection.OUTGOING,
                 onClick = {
+                    showDuplicatesOnly = false
                     viewModel.updateFilter {
                         it.copy(direction = if (it.direction == TransactionDirection.OUTGOING) null else TransactionDirection.OUTGOING)
                     }
@@ -1087,12 +1105,22 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
             )
             FarzFilterChipButton(
                 label = stringResource(R.string.status_review),
-                selected = filter.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW,
+                selected = !showDuplicatesOnly && filter.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW,
                 onClick = {
+                    showDuplicatesOnly = false
                     viewModel.updateFilter {
                         it.copy(recognitionStatus = if (it.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW) null else RecognitionStatus.REQUIRES_REVIEW)
                     }
                 }
+            )
+            FarzFilterChipButton(
+                label = if (removableDupRows.isNotEmpty()) {
+                    "${stringResource(R.string.filter_duplicates)} (${removableDupRows.size})"
+                } else {
+                    stringResource(R.string.filter_duplicates)
+                },
+                selected = showDuplicatesOnly,
+                onClick = { showDuplicatesOnly = !showDuplicatesOnly }
             )
         }
 
@@ -1183,8 +1211,12 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                                     color = c.warningText
                                 )
                             }
-                            pendingDuplicates.take(3).forEach { cand ->
+                            pendingDuplicates.take(5).forEach { cand ->
                                 val localizedDupReason = duplicateReasonLabel(cand.matchReason)
+                                val dupRow = allRows.firstOrNull {
+                                    it.transactionId == cand.duplicateTransactionId &&
+                                        it.transactionId !in pendingDupPrimaryIds
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1194,7 +1226,7 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                                         text = "$localizedDupReason (${(cand.similarityScore * 100).toInt()}%)",
                                         style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
                                         color = c.textSecondary,
-                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                        modifier = Modifier.weight(1f).padding(end = 4.dp)
                                     )
                                     TextButton(onClick = { viewModel.resolveDuplicate(cand, confirmDuplicate = true) }) {
                                         Text(stringResource(R.string.action_exclude_dup), color = c.dangerText)
@@ -1202,14 +1234,70 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                                     TextButton(onClick = { viewModel.resolveDuplicate(cand, confirmDuplicate = false) }) {
                                         Text(stringResource(R.string.action_keep_dup), color = c.accent)
                                     }
+                                    if (dupRow != null) {
+                                        IconButton(
+                                            onClick = { duplicateDeleteTargets = listOf(dupRow) },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = stringResource(R.string.action_delete_single_from_gallery),
+                                                tint = c.dangerText,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                            if (pendingDupRows.isNotEmpty()) {
+                                FarzDangerButton(
+                                    text = "${stringResource(R.string.action_delete_duplicates_gallery)} (${pendingDupRows.distinctBy { it.imageId }.size})",
+                                    icon = Icons.Rounded.Delete,
+                                    onClick = { duplicateDeleteTargets = pendingDupRows.distinctBy { it.imageId } },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         }
                     }
                 }
             }
 
-            if (groups.isEmpty()) {
+            if (showDuplicatesOnly) {
+                val dupList = allRows.filter { it.transactionId in allDupTxIds }
+                if (removableDupRows.isNotEmpty() && pendingDuplicates.isEmpty()) {
+                    item(key = "dup-delete-all") {
+                        FarzDangerButton(
+                            text = "${stringResource(R.string.action_delete_duplicates_gallery)} (${removableDupRows.size})",
+                            icon = Icons.Rounded.Delete,
+                            onClick = { duplicateDeleteTargets = removableDupRows },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                if (dupList.isEmpty()) {
+                    item(key = "dup-empty") {
+                        FarzEmptyState(
+                            title = stringResource(R.string.delete_duplicates_empty),
+                            description = stringResource(R.string.receipts_empty_desc),
+                            icon = Icons.Rounded.FilterList
+                        )
+                    }
+                } else {
+                    items(dupList, key = { "dup-${it.transactionId}" }) { row ->
+                        val isSelected = selectedIds.contains(row.transactionId)
+                        ReceiptCard(
+                            row = row,
+                            isSelected = isSelected,
+                            isArabic = isArabic,
+                            onClick = {
+                                if (selectedIds.isNotEmpty()) viewModel.selection.toggle(row.transactionId)
+                                else activeDetailRow = row
+                            },
+                            onToggleSelect = { viewModel.selection.toggle(row.transactionId) }
+                        )
+                    }
+                }
+            } else if (groups.isEmpty()) {
                 item {
                     FarzEmptyState(
                         title = stringResource(R.string.receipts_empty_title),
