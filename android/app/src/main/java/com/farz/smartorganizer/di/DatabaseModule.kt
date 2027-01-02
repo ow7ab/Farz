@@ -59,7 +59,35 @@ object DatabaseModule {
                 put("defaultCurrency", profile.defaultCurrency)
                 put("enabled", if (profile.enabled) 1 else 0)
             }
-            db.insert("bank_profiles", SQLiteDatabase.CONFLICT_IGNORE, values)
+            val inserted = db.insert("bank_profiles", SQLiteDatabase.CONFLICT_IGNORE, values)
+            if (inserted == -1L) {
+                // Existing user installation: append any new default keywords without changing `enabled`
+                db.query(
+                    "SELECT keywordsCsv FROM bank_profiles WHERE id = ?",
+                    arrayOf(profile.id)
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val existingCsv = cursor.getString(0).orEmpty()
+                        val existingTokens = existingCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+                        val existingLower = existingTokens.map { it.lowercase() }.toMutableSet()
+                        var changed = false
+                        profile.keywordsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { kw ->
+                            if (existingLower.add(kw.lowercase())) {
+                                existingTokens.add(kw)
+                                changed = true
+                            }
+                        }
+                        if (changed) {
+                            val update = ContentValues().apply {
+                                put("displayName", profile.displayName)
+                                put("displayNameAr", profile.displayNameAr)
+                                put("keywordsCsv", existingTokens.joinToString(","))
+                            }
+                            db.update("bank_profiles", SQLiteDatabase.CONFLICT_NONE, update, "id = ?", arrayOf(profile.id))
+                        }
+                    }
+                }
+            }
         }
     }
 

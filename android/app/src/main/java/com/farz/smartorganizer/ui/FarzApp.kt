@@ -157,6 +157,7 @@ fun FarzApp(viewModel: FarzViewModel) {
         activeScreen = FarzScreen.ADD_TEMPLATE
     }
 
+    val reviewBadgeCount = analytics.requiresReviewCount + pendingDuplicates
     val primaryTabs = listOf(
         FarzNavEntry(
             id = FarzScreen.DASHBOARD.id,
@@ -167,7 +168,7 @@ fun FarzApp(viewModel: FarzViewModel) {
             id = FarzScreen.RECEIPTS.id,
             label = stringResource(FarzScreen.RECEIPTS.labelRes),
             icon = FarzScreen.RECEIPTS.icon,
-            badgeCount = analytics.requiresReviewCount + pendingDuplicates
+            badgeCount = reviewBadgeCount
         ),
         FarzNavEntry(
             id = FarzScreen.TEMPLATES.id,
@@ -188,6 +189,38 @@ fun FarzApp(viewModel: FarzViewModel) {
         FarzNavEntry(FarzScreen.SETTINGS.id, stringResource(FarzScreen.SETTINGS.labelRes), FarzScreen.SETTINGS.icon)
     )
 
+    val sidebarGroups = listOf(
+        FarzSidebarGroup(
+            label = stringResource(R.string.nav_overview),
+            items = listOf(
+                FarzNavEntry(FarzScreen.DASHBOARD.id, stringResource(FarzScreen.DASHBOARD.labelRes), FarzScreen.DASHBOARD.icon)
+            )
+        ),
+        FarzSidebarGroup(
+            label = stringResource(R.string.nav_receipts),
+            items = listOf(
+                FarzNavEntry(FarzScreen.RECEIPTS.id, stringResource(FarzScreen.RECEIPTS.labelRes), FarzScreen.RECEIPTS.icon, reviewBadgeCount),
+                FarzNavEntry(FarzScreen.TEMPLATES.id, stringResource(FarzScreen.TEMPLATES.labelRes), FarzScreen.TEMPLATES.icon),
+                FarzNavEntry(FarzScreen.ADD_TEMPLATE.id, stringResource(FarzScreen.ADD_TEMPLATE.labelRes), FarzScreen.ADD_TEMPLATE.icon)
+            )
+        ),
+        FarzSidebarGroup(
+            label = stringResource(R.string.nav_tools),
+            items = listOf(
+                FarzNavEntry(FarzScreen.SEARCH.id, stringResource(FarzScreen.SEARCH.labelRes), FarzScreen.SEARCH.icon),
+                FarzNavEntry(FarzScreen.REPORTS.id, stringResource(FarzScreen.REPORTS.labelRes), FarzScreen.REPORTS.icon),
+                FarzNavEntry(FarzScreen.SCAN_HISTORY.id, stringResource(FarzScreen.SCAN_HISTORY.labelRes), FarzScreen.SCAN_HISTORY.icon)
+            )
+        ),
+        FarzSidebarGroup(
+            label = stringResource(R.string.nav_system),
+            items = listOf(
+                FarzNavEntry(FarzScreen.PERMISSIONS.id, stringResource(FarzScreen.PERMISSIONS.labelRes), FarzScreen.PERMISSIONS.icon),
+                FarzNavEntry(FarzScreen.SETTINGS.id, stringResource(FarzScreen.SETTINGS.labelRes), FarzScreen.SETTINGS.icon)
+            )
+        )
+    )
+
     val isMoreRouteActive = activeScreen in setOf(
         FarzScreen.REPORTS,
         FarzScreen.SCAN_HISTORY,
@@ -195,116 +228,191 @@ fun FarzApp(viewModel: FarzViewModel) {
         FarzScreen.SETTINGS
     )
 
-    if (moreOpen) {
-        FarzMoreBottomSheet(
-            title = stringResource(R.string.nav_more),
-            items = allMoreItems,
-            activeId = activeScreen.id,
-            onSelect = { id ->
-                val target = FarzScreen.entries.firstOrNull { it.id == id } ?: FarzScreen.DASHBOARD
-                if (target == FarzScreen.ADD_TEMPLATE) openAddTemplate() else navigateTo(target)
-            },
-            onDismiss = { moreOpen = false }
-        )
+    val renderScreen: @Composable () -> Unit = {
+        when (activeScreen) {
+            FarzScreen.DASHBOARD -> DashboardScreen(
+                viewModel = viewModel,
+                accessState = accessState,
+                isArabic = isArabic,
+                onRequestPermission = requestGalleryPermission,
+                onStartScan = startScanWithNotificationPrompt,
+                onNavigate = navigateTo,
+                onAddTemplate = openAddTemplate,
+                onEditTemplate = openEditTemplate
+            )
+            FarzScreen.RECEIPTS -> ReceiptsScreen(
+                viewModel = viewModel,
+                isArabic = isArabic
+            )
+            FarzScreen.TEMPLATES -> TemplatesScreen(
+                viewModel = viewModel,
+                isArabic = isArabic,
+                onAddTemplate = openAddTemplate,
+                onEditTemplate = openEditTemplate
+            )
+            FarzScreen.ADD_TEMPLATE -> AddTemplateScreen(
+                existing = editingTemplate,
+                viewModel = viewModel,
+                isArabic = isArabic,
+                onDone = { navigateTo(FarzScreen.TEMPLATES) }
+            )
+            FarzScreen.REPORTS -> ReportsScreen(
+                viewModel = viewModel,
+                isArabic = isArabic,
+                onOpenScanHistory = { navigateTo(FarzScreen.SCAN_HISTORY) }
+            )
+            FarzScreen.SEARCH -> GlobalSearchScreen(
+                viewModel = viewModel,
+                isArabic = isArabic,
+                onEditTemplate = openEditTemplate
+            )
+            FarzScreen.SCAN_HISTORY -> ScanHistoryScreen(
+                viewModel = viewModel,
+                isArabic = isArabic,
+                onStartScan = startScanWithNotificationPrompt
+            )
+            FarzScreen.PERMISSIONS -> PermissionsScreen(
+                accessState = accessState,
+                isArabic = isArabic,
+                onRequestPermission = requestGalleryPermission
+            )
+            FarzScreen.SETTINGS -> SettingsScreen(
+                viewModel = viewModel,
+                accessState = accessState,
+                isArabic = isArabic,
+                onRequestPermission = requestGalleryPermission,
+                onStartScan = startScanWithNotificationPrompt
+            )
+        }
     }
 
-    Scaffold(
-        containerColor = c.background,
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                FarzTopBar(
-                    brandName = stringResource(R.string.app_brand),
+    val brandName = stringResource(R.string.app_brand)
+    val moreLabel = stringResource(R.string.nav_more)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background)
+    ) {
+        val useSidebar = maxWidth >= FarzTokens.WideBreakpoint
+
+        if (useSidebar) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                FarzDesktopSidebar(
+                    brandName = brandName,
+                    groups = sidebarGroups,
+                    activeId = activeScreen.id,
                     isArabic = isArabic,
                     isDark = settings.darkMode,
                     onBrandClick = { navigateTo(FarzScreen.DASHBOARD) },
+                    onSelect = { id ->
+                        val target = FarzScreen.entries.firstOrNull { it.id == id } ?: FarzScreen.DASHBOARD
+                        if (target == FarzScreen.ADD_TEMPLATE) openAddTemplate() else navigateTo(target)
+                    },
                     onToggleLanguage = { viewModel.setLanguage(if (isArabic) "en" else "ar") },
                     onToggleTheme = { viewModel.setDarkMode(!settings.darkMode) }
                 )
-                if (scan.running) {
-                    FarzScanProgressBanner(
-                        scanned = scan.scanned,
-                        total = scan.total,
-                        matched = scan.matched,
-                        isArabic = isArabic,
-                        onStop = { viewModel.cancelScan() }
-                    )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(c.background)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                ) {
+                    if (scan.running) {
+                        FarzScanProgressBanner(
+                            scanned = scan.scanned,
+                            total = scan.total,
+                            matched = scan.matched,
+                            isArabic = isArabic,
+                            onStop = { viewModel.cancelScan() }
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = FarzTokens.MaxContentWidth)
+                                .fillMaxWidth()
+                        ) {
+                            renderScreen()
+                        }
+                    }
                 }
             }
-        },
-        bottomBar = {
-            FarzBottomNavBar(
-                tabs = primaryTabs,
-                activeId = activeScreen.id,
-                moreActive = moreOpen || isMoreRouteActive,
-                moreLabel = stringResource(R.string.nav_more),
-                onSelect = { id ->
-                    val target = FarzScreen.entries.firstOrNull { it.id == id } ?: FarzScreen.DASHBOARD
-                    navigateTo(target)
+        } else {
+            if (moreOpen) {
+                FarzMoreBottomSheet(
+                    title = moreLabel,
+                    items = allMoreItems,
+                    activeId = activeScreen.id,
+                    onSelect = { id ->
+                        val target = FarzScreen.entries.firstOrNull { it.id == id } ?: FarzScreen.DASHBOARD
+                        if (target == FarzScreen.ADD_TEMPLATE) openAddTemplate() else navigateTo(target)
+                    },
+                    onDismiss = { moreOpen = false }
+                )
+            }
+
+            Scaffold(
+                containerColor = c.background,
+                topBar = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        FarzTopBar(
+                            brandName = brandName,
+                            isArabic = isArabic,
+                            isDark = settings.darkMode,
+                            onBrandClick = { navigateTo(FarzScreen.DASHBOARD) },
+                            onToggleLanguage = { viewModel.setLanguage(if (isArabic) "en" else "ar") },
+                            onToggleTheme = { viewModel.setDarkMode(!settings.darkMode) }
+                        )
+                        if (scan.running) {
+                            FarzScanProgressBanner(
+                                scanned = scan.scanned,
+                                total = scan.total,
+                                matched = scan.matched,
+                                isArabic = isArabic,
+                                onStop = { viewModel.cancelScan() }
+                            )
+                        }
+                    }
                 },
-                onOpenMore = { moreOpen = true }
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(c.background)
-                .padding(padding)
-        ) {
-            when (activeScreen) {
-                FarzScreen.DASHBOARD -> DashboardScreen(
-                    viewModel = viewModel,
-                    accessState = accessState,
-                    isArabic = isArabic,
-                    onRequestPermission = requestGalleryPermission,
-                    onStartScan = startScanWithNotificationPrompt,
-                    onNavigate = navigateTo,
-                    onAddTemplate = openAddTemplate,
-                    onEditTemplate = openEditTemplate
-                )
-                FarzScreen.RECEIPTS -> ReceiptsScreen(
-                    viewModel = viewModel,
-                    isArabic = isArabic
-                )
-                FarzScreen.TEMPLATES -> TemplatesScreen(
-                    viewModel = viewModel,
-                    isArabic = isArabic,
-                    onAddTemplate = openAddTemplate,
-                    onEditTemplate = openEditTemplate
-                )
-                FarzScreen.ADD_TEMPLATE -> AddTemplateScreen(
-                    existing = editingTemplate,
-                    viewModel = viewModel,
-                    isArabic = isArabic,
-                    onDone = { navigateTo(FarzScreen.TEMPLATES) }
-                )
-                FarzScreen.REPORTS -> ReportsScreen(
-                    viewModel = viewModel,
-                    isArabic = isArabic,
-                    onOpenScanHistory = { navigateTo(FarzScreen.SCAN_HISTORY) }
-                )
-                FarzScreen.SEARCH -> GlobalSearchScreen(
-                    viewModel = viewModel,
-                    isArabic = isArabic,
-                    onEditTemplate = openEditTemplate
-                )
-                FarzScreen.SCAN_HISTORY -> ScanHistoryScreen(
-                    viewModel = viewModel,
-                    isArabic = isArabic,
-                    onStartScan = startScanWithNotificationPrompt
-                )
-                FarzScreen.PERMISSIONS -> PermissionsScreen(
-                    accessState = accessState,
-                    isArabic = isArabic,
-                    onRequestPermission = requestGalleryPermission
-                )
-                FarzScreen.SETTINGS -> SettingsScreen(
-                    viewModel = viewModel,
-                    accessState = accessState,
-                    isArabic = isArabic,
-                    onRequestPermission = requestGalleryPermission,
-                    onStartScan = startScanWithNotificationPrompt
-                )
+                bottomBar = {
+                    FarzBottomNavBar(
+                        tabs = primaryTabs,
+                        activeId = activeScreen.id,
+                        moreActive = moreOpen || isMoreRouteActive,
+                        moreLabel = moreLabel,
+                        onSelect = { id ->
+                            val target = FarzScreen.entries.firstOrNull { it.id == id } ?: FarzScreen.DASHBOARD
+                            navigateTo(target)
+                        },
+                        onOpenMore = { moreOpen = true }
+                    )
+                }
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(c.background)
+                        .padding(padding),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = FarzTokens.MaxContentWidth)
+                            .fillMaxWidth()
+                    ) {
+                        renderScreen()
+                    }
+                }
             }
         }
     }
@@ -328,6 +436,7 @@ private fun DashboardScreen(
     val pendingDuplicates by viewModel.pendingDuplicateCount.collectAsStateWithLifecycle()
     val indexedCount by viewModel.indexedCount.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val samples by viewModel.samples.collectAsStateWithLifecycle()
     val archiveRows by viewModel.archiveRows.collectAsStateWithLifecycle()
 
     var activeDetailRow by remember { mutableStateOf<ReceiptArchiveRow?>(null) }
@@ -343,356 +452,601 @@ private fun DashboardScreen(
 
     val isEmptyFirstRun = templates.isEmpty() && archiveRows.isEmpty()
     val activeTemplateCount = templates.count { it.enabled }
+    val recentGalleryRows = remember(archiveRows) { archiveRows.take(6) }
+    val enabledLabel = stringResource(R.string.common_enabled)
+    val disabledLabel = stringResource(R.string.common_disabled)
+    val incomingLabel = stringResource(R.string.dir_incoming)
+    val outgoingLabel = stringResource(R.string.dir_outgoing)
+    val unknownDirLabel = stringResource(R.string.dir_unknown)
+    val reviewLabel = stringResource(R.string.status_review)
+    val unknownBankLabel = stringResource(R.string.common_unknown_bank)
 
-    LazyColumn(
-        contentPadding = PaddingValues(FarzTokens.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Web-master Header Row + CTA actions
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.nav_dashboard),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = c.textPrimary
-                    )
-                    Text(
-                        text = stringResource(R.string.dashboard_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.textMuted
-                    )
-                }
+    val quickTemplatesContent: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.nav_templates),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.textPrimary
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FarzSecondaryButton(
-                        text = stringResource(R.string.action_scan_gallery),
-                        icon = Icons.Rounded.Upload,
-                        onClick = {
-                            if (accessState == GalleryAccessState.DENIED) onRequestPermission()
-                            else onStartScan(false)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FarzPrimaryButton(
-                        text = stringResource(R.string.nav_add_template),
-                        icon = Icons.Rounded.Add,
-                        onClick = onAddTemplate,
-                        modifier = Modifier.weight(1f)
+                    if (archiveRows.isNotEmpty() && !scan.running) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    if (accessState == GalleryAccessState.DENIED) onRequestPermission()
+                                    else onStartScan(false)
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.dashboard_scan_now),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = c.textSecondary
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.common_all),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onNavigate(FarzScreen.TEMPLATES) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
             }
-        }
 
-        if (accessState != GalleryAccessState.FULL_ACCESS) {
-            item {
-                PermissionBanner(accessState, onRequestPermission)
+            if (templates.isEmpty()) {
+                FarzEmptyState(
+                    title = stringResource(R.string.dashboard_templates_empty),
+                    icon = Icons.Rounded.Style,
+                    actionLabel = stringResource(R.string.action_add_template),
+                    onAction = onAddTemplate
+                )
+            } else {
+                FarzCard(padding = 0.dp) {
+                    val shownTemplates = templates.take(5)
+                    shownTemplates.forEachIndexed { idx, tpl ->
+                        val tplSamples = samples.filter { it.templateId == tpl.id }
+                        val previewUri = tplSamples.firstOrNull()?.uriString
+                        val matchCount = archiveRows.count { it.templateId == tpl.id }
+                        val meta = stringResource(
+                            R.string.dashboard_samples_meta,
+                            tplSamples.size,
+                            if (tpl.enabled) enabledLabel else disabledLabel,
+                            "${(tpl.sensitivityThreshold * 100).toInt()}%"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onEditTemplate(tpl) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (previewUri != null) {
+                                AsyncImage(
+                                    model = previewUri,
+                                    contentDescription = tpl.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(FarzTokens.TileRadius))
+                                        .background(c.surfaceSubtle)
+                                        .border(1.dp, c.border, RoundedCornerShape(FarzTokens.TileRadius))
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(FarzTokens.TileRadius))
+                                        .background(c.surfaceSubtle)
+                                        .border(1.dp, c.border, RoundedCornerShape(FarzTokens.TileRadius)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Folder,
+                                        contentDescription = null,
+                                        tint = c.textSubtle,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = tpl.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = c.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                    color = c.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = matchCount.toString(),
+                                style = MaterialTheme.typography.titleSmall.merge(FarzMonoStyle),
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textSecondary
+                            )
+                        }
+                        if (idx < shownTemplates.lastIndex) {
+                            HorizontalDivider(thickness = 1.dp, color = c.divider)
+                        }
+                    }
+                }
             }
         }
+    }
 
-        if (!scan.running && scan.lastError == "no_templates") {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(FarzTokens.TileRadius),
-                    color = c.warningBg,
-                    border = BorderStroke(1.dp, c.warningBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+    val recentGalleryStrip: @Composable (Boolean) -> Unit = { isWide ->
+        if (recentGalleryRows.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FarzSectionHeader(
+                    title = stringResource(R.string.dashboard_recent_gallery),
+                    actionLabel = stringResource(R.string.nav_receipts),
+                    onAction = { onNavigate(FarzScreen.RECEIPTS) }
+                )
+                val cols = if (isWide) 6 else 3
+                val rowsChunked = recentGalleryRows.chunked(cols)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowsChunked.forEach { chunk ->
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            chunk.forEach { itemRow ->
+                                AsyncImage(
+                                    model = itemRow.uriString,
+                                    contentDescription = itemRow.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(FarzTokens.TileRadius))
+                                        .background(c.surfaceSubtle)
+                                        .border(1.dp, c.border, RoundedCornerShape(FarzTokens.TileRadius))
+                                        .clickable { activeDetailRow = itemRow }
+                                )
+                            }
+                            repeat(cols - chunk.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val recentReceiptsContent: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FarzSectionHeader(
+                title = stringResource(R.string.dashboard_recent_receipts),
+                actionLabel = stringResource(R.string.common_all),
+                onAction = { onNavigate(FarzScreen.RECEIPTS) }
+            )
+            if (archiveRows.isEmpty()) {
+                FarzEmptyState(
+                    title = stringResource(R.string.dashboard_receipts_empty),
+                    icon = Icons.Rounded.ReceiptLong
+                )
+            } else {
+                FarzCard(padding = 0.dp) {
+                    val recent = archiveRows.take(5)
+                    recent.forEachIndexed { idx, row ->
+                        val isIncoming = row.direction == TransactionDirection.INCOMING
+                        val amountColor = if (isIncoming) c.successText else c.textPrimary
+                        val dirText = when (row.direction) {
+                            TransactionDirection.INCOMING -> incomingLabel
+                            TransactionDirection.OUTGOING -> outgoingLabel
+                            TransactionDirection.UNKNOWN -> unknownDirLabel
+                        }
+                        val subtitleParts = buildList {
+                            add(dirText)
+                            row.transactionDate?.let { add(it) }
+                            if (row.requiresReview) add(reviewLabel)
+                        }
+                        val formattedAmount = row.amountMinor?.let {
+                            val base = MoneyUtils.formatMinor(it, row.currencyDecimals, row.currency)
+                            if (isIncoming) "+$base" else base
+                        } ?: "—"
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { activeDetailRow = row }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = row.bankName ?: unknownBankLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = c.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = subtitleParts.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (row.requiresReview) c.warningText else c.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = formattedAmount,
+                                style = MaterialTheme.typography.titleSmall.merge(FarzMonoStyle),
+                                fontWeight = FontWeight.SemiBold,
+                                color = amountColor,
+                                maxLines = 1
+                            )
+                        }
+                        if (idx < recent.lastIndex) {
+                            HorizontalDivider(thickness = 1.dp, color = c.divider)
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.privacy_banner),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textMuted,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 700.dp
+        val hPad = if (isWide) FarzTokens.ScreenPaddingWide else FarzTokens.ScreenPadding
+        val vGap = if (isWide) 24.dp else 18.dp
+
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = hPad, vertical = if (isWide) 24.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(vGap)
+        ) {
+            // Web-master Header Row + CTA actions
+            item {
+                if (isWide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.nav_dashboard),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = stringResource(R.string.dashboard_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.textMuted
+                            )
+                        }
+                        Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Warning,
-                                contentDescription = null,
-                                tint = c.warningText,
-                                modifier = Modifier.size(18.dp)
+                            FarzSecondaryButton(
+                                text = stringResource(R.string.action_scan_gallery),
+                                icon = Icons.Rounded.Upload,
+                                onClick = {
+                                    if (accessState == GalleryAccessState.DENIED) onRequestPermission()
+                                    else onStartScan(false)
+                                }
                             )
-                            Text(
-                                text = stringResource(R.string.scan_no_templates),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.warningText
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.nav_add_template),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.accent,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onAddTemplate)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Web-master First-Run Empty Card
-        if (isEmptyFirstRun) {
-            item {
-                FarzCard(padding = 20.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.dashboard_first_run_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = c.textPrimary
-                        )
-                        Text(
-                            text = stringResource(R.string.dashboard_first_run_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FarzPrimaryButton(
-                                text = stringResource(R.string.action_add_template),
+                                text = stringResource(R.string.nav_add_template),
+                                icon = Icons.Rounded.Add,
                                 onClick = onAddTemplate
                             )
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.nav_dashboard),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = stringResource(R.string.dashboard_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.textMuted
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             FarzSecondaryButton(
-                                text = stringResource(R.string.nav_permissions),
-                                onClick = { onNavigate(FarzScreen.PERMISSIONS) }
+                                text = stringResource(R.string.action_scan_gallery),
+                                icon = Icons.Rounded.Upload,
+                                onClick = {
+                                    if (accessState == GalleryAccessState.DENIED) onRequestPermission()
+                                    else onStartScan(false)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FarzPrimaryButton(
+                                text = stringResource(R.string.nav_add_template),
+                                icon = Icons.Rounded.Add,
+                                onClick = onAddTemplate,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
             }
-        }
 
-        // Date filter strip
-        item {
-            DatePresetRow(
-                selected = filter.preset,
-                isArabic = isArabic,
-                onSelect = { viewModel.setPreset(it) }
-            )
-        }
+            if (accessState != GalleryAccessState.FULL_ACCESS) {
+                item {
+                    PermissionBanner(accessState, onRequestPermission)
+                }
+            }
 
-        // Web-master 2x2 KPI Grid
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+            if (!scan.running && scan.lastError == "no_templates") {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(FarzTokens.TileRadius),
+                        color = c.warningBg,
+                        border = BorderStroke(1.dp, c.warningBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = c.warningText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.scan_no_templates),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.warningText
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.nav_add_template),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onAddTemplate)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Web-master First-Run Empty Card
+            if (isEmptyFirstRun) {
+                item {
+                    FarzCard(padding = 24.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.dashboard_first_run_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = stringResource(R.string.dashboard_first_run_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FarzPrimaryButton(
+                                    text = stringResource(R.string.action_add_template),
+                                    onClick = onAddTemplate
+                                )
+                                FarzSecondaryButton(
+                                    text = stringResource(R.string.nav_permissions),
+                                    onClick = { onNavigate(FarzScreen.PERMISSIONS) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Web-master KPI Grid (1x4 wide, 2x2 phone) immediately beneath header
+            item {
+                val card1: @Composable (Modifier) -> Unit = { m ->
                     FarzKpiCard(
                         label = stringResource(R.string.kpi_recognized),
                         value = analytics.confirmedReceiptCount.toString(),
-                        icon = Icons.Rounded.CheckCircle,
-                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.Image,
+                        modifier = m,
+                        caption = stringResource(R.string.dashboard_caption_indexed, indexedCount),
                         onClick = {
                             viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.HIGH_CONFIDENCE) }
                             onNavigate(FarzScreen.RECEIPTS)
                         }
                     )
+                }
+                val card2: @Composable (Modifier) -> Unit = { m ->
                     FarzKpiCard(
                         label = stringResource(R.string.kpi_review),
                         value = analytics.requiresReviewCount.toString(),
-                        icon = Icons.Rounded.Warning,
+                        icon = Icons.Rounded.Notifications,
                         valueColor = if (analytics.requiresReviewCount > 0) c.warningText else c.textPrimary,
-                        modifier = Modifier.weight(1f),
+                        modifier = m,
+                        caption = stringResource(R.string.dashboard_caption_review),
                         onClick = {
                             viewModel.updateFilter { it.copy(recognitionStatus = RecognitionStatus.REQUIRES_REVIEW) }
                             onNavigate(FarzScreen.RECEIPTS)
                         }
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                val card3: @Composable (Modifier) -> Unit = { m ->
                     FarzKpiCard(
                         label = stringResource(R.string.kpi_templates),
                         value = activeTemplateCount.toString(),
                         icon = Icons.Rounded.Style,
-                        modifier = Modifier.weight(1f),
+                        modifier = m,
                         caption = stringResource(R.string.dashboard_caption_total, templates.size),
                         onClick = { onNavigate(FarzScreen.TEMPLATES) }
                     )
+                }
+                val card4: @Composable (Modifier) -> Unit = { m ->
                     FarzKpiCard(
                         label = if (pendingDuplicates > 0) stringResource(R.string.kpi_duplicates) else stringResource(R.string.kpi_indexed),
                         value = if (pendingDuplicates > 0) pendingDuplicates.toString() else indexedCount.toString(),
-                        icon = if (pendingDuplicates > 0) Icons.Rounded.FilterList else Icons.Rounded.Image,
+                        icon = if (pendingDuplicates > 0) Icons.Rounded.FilterList else Icons.Rounded.Storage,
                         valueColor = if (pendingDuplicates > 0) c.dangerText else c.textPrimary,
-                        modifier = Modifier.weight(1f),
+                        modifier = m,
                         caption = stringResource(R.string.dashboard_caption_indexed, indexedCount),
                         onClick = { onNavigate(FarzScreen.RECEIPTS) }
                     )
                 }
-            }
-        }
 
-        // Currency Summaries (multi-currency exact Long minor units)
-        if (analytics.currencySummaries.isNotEmpty()) {
-            item {
-                FarzSectionHeader(
-                    title = stringResource(R.string.dashboard_cashflow_title),
-                    actionLabel = stringResource(R.string.nav_reports),
-                    onAction = { onNavigate(FarzScreen.REPORTS) }
-                )
-            }
-            items(analytics.currencySummaries, key = { it.currency }) { summary ->
-                CurrencySummaryCard(summary, isArabic)
-            }
-        }
-
-        // Web-master Quick Templates divided list card
-        if (templates.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FarzSectionHeader(
-                        title = stringResource(R.string.nav_templates),
-                        actionLabel = stringResource(R.string.common_manage),
-                        onAction = { onNavigate(FarzScreen.TEMPLATES) }
-                    )
-                    FarzCard(padding = 0.dp) {
-                        templates.take(4).forEachIndexed { idx, tpl ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onEditTemplate(tpl) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (tpl.enabled) c.successBar else c.textSubtle)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = tpl.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = c.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = tpl.bankName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = c.textMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                FarzStatusBadge(
-                                    text = "${(tpl.sensitivityThreshold * 100).toInt()}%",
-                                    tone = FarzBadgeTone.NEUTRAL
-                                )
-                            }
-                            if (idx < templates.take(4).lastIndex) {
-                                HorizontalDivider(thickness = 1.dp, color = c.divider)
-                            }
+                if (isWide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        card1(Modifier.weight(1f))
+                        card2(Modifier.weight(1f))
+                        card3(Modifier.weight(1f))
+                        card4(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            card1(Modifier.weight(1f))
+                            card2(Modifier.weight(1f))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            card3(Modifier.weight(1f))
+                            card4(Modifier.weight(1f))
                         }
                     }
                 }
             }
-        }
 
-        // Web-master Recent Receipts divided list card
-        if (archiveRows.isNotEmpty()) {
+            // Web-master Main Split Content (7:5 on wide, stacked on phone)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FarzSectionHeader(
-                        title = stringResource(R.string.dashboard_recent_receipts),
-                        actionLabel = stringResource(R.string.common_view_all),
-                        onAction = { onNavigate(FarzScreen.RECEIPTS) }
-                    )
-                    FarzCard(padding = 0.dp) {
-                        archiveRows.take(5).forEachIndexed { idx, row ->
-                            val dirColor = when (row.direction) {
-                                TransactionDirection.INCOMING -> c.successText
-                                TransactionDirection.OUTGOING -> c.dangerText
-                                TransactionDirection.UNKNOWN -> c.textMuted
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { activeDetailRow = row }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                AsyncImage(
-                                    model = row.uriString,
-                                    contentDescription = row.displayName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(FarzTokens.ControlRadius))
-                                        .border(1.dp, c.border, RoundedCornerShape(FarzTokens.ControlRadius))
-                                )
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = row.bankName ?: stringResource(R.string.common_unknown_bank),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = c.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${row.transactionDate ?: "—"} · ${(row.confidence * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
-                                        color = c.textMuted
-                                    )
-                                }
-                                Text(
-                                    text = row.amountMinor?.let { MoneyUtils.formatMinor(it, row.currencyDecimals, row.currency) } ?: "—",
-                                    style = MaterialTheme.typography.labelLarge.merge(FarzMonoStyle),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = dirColor
-                                )
-                            }
-                            if (idx < archiveRows.take(5).lastIndex) {
-                                HorizontalDivider(thickness = 1.dp, color = c.divider)
-                            }
+                if (isWide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(7f),
+                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            quickTemplatesContent()
+                            recentGalleryStrip(true)
                         }
+                        Box(modifier = Modifier.weight(5f)) {
+                            recentReceiptsContent()
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        quickTemplatesContent()
+                        recentGalleryStrip(false)
+                        recentReceiptsContent()
                     }
                 }
             }
-        }
 
-        // Subtle offline privacy note (matching Web footer note)
-        item {
-            Surface(
-                shape = RoundedCornerShape(FarzTokens.TileRadius),
-                color = c.surfaceSubtle,
-                border = BorderStroke(1.dp, c.border),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = c.accent,
-                        modifier = Modifier.size(16.dp).padding(top = 2.dp)
+            // Cashflow Summaries + Date Range Filter (exact Long minor units)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FarzSectionHeader(
+                        title = stringResource(R.string.dashboard_cashflow_title),
+                        actionLabel = stringResource(R.string.nav_reports),
+                        onAction = { onNavigate(FarzScreen.REPORTS) }
                     )
-                    Text(
-                        text = stringResource(R.string.privacy_banner),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.textMuted
+                    DatePresetRow(
+                        selected = filter.preset,
+                        isArabic = isArabic,
+                        onSelect = { viewModel.setPreset(it) }
                     )
+                }
+            }
+
+            if (analytics.currencySummaries.isNotEmpty()) {
+                if (isWide && analytics.currencySummaries.size > 1) {
+                    items(analytics.currencySummaries.chunked(2)) { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            pair.forEach { summary ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    CurrencySummaryCard(summary, isArabic)
+                                }
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    items(analytics.currencySummaries, key = { it.currency }) { summary ->
+                        CurrencySummaryCard(summary, isArabic)
+                    }
                 }
             }
         }
@@ -1030,11 +1384,24 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
         }
     }
 
+    val activeFlowTab = when {
+        showDuplicatesOnly -> "duplicates"
+        filter.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW -> "review"
+        filter.direction == TransactionDirection.INCOMING -> "incoming"
+        filter.direction == TransactionDirection.OUTGOING -> "outgoing"
+        else -> "all"
+    }
+    val duplicatesTabLabel = if (removableDupRows.isNotEmpty()) {
+        "${stringResource(R.string.filter_duplicates)} (${removableDupRows.size})"
+    } else {
+        stringResource(R.string.filter_duplicates)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = FarzTokens.ScreenPadding, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = FarzTokens.ScreenPadding, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (deleteMessage != null) {
             FarzInlineFeedbackBanner(
@@ -1057,71 +1424,71 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
             )
         }
 
-        OutlinedTextField(
-            value = filter.searchQuery,
-            onValueChange = { q -> viewModel.updateFilter { it.copy(searchQuery = q) } },
-            placeholder = {
-                Text(stringResource(R.string.receipts_search_hint))
-            },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSubtle) },
-            trailingIcon = {
-                if (filter.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.updateFilter { it.copy(searchQuery = "") } }) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_reset), tint = c.textSubtle)
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(FarzTokens.ControlRadius),
-            colors = farzTextFieldColors(),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        DatePresetRow(filter.preset, isArabic) { viewModel.setPreset(it) }
-
+        // Web-master segmented flow tab bar
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
         ) {
-            FarzFilterChipButton(
-                label = stringResource(R.string.dir_incoming),
-                selected = !showDuplicatesOnly && filter.direction == TransactionDirection.INCOMING,
-                onClick = {
-                    showDuplicatesOnly = false
-                    viewModel.updateFilter {
-                        it.copy(direction = if (it.direction == TransactionDirection.INCOMING) null else TransactionDirection.INCOMING)
+            FarzSegmentedToggle(
+                options = listOf(
+                    "all" to stringResource(R.string.common_all),
+                    "incoming" to stringResource(R.string.dir_incoming),
+                    "outgoing" to stringResource(R.string.dir_outgoing),
+                    "review" to stringResource(R.string.status_review),
+                    "duplicates" to duplicatesTabLabel
+                ),
+                selected = activeFlowTab,
+                onSelect = { tab ->
+                    when (tab) {
+                        "all" -> {
+                            showDuplicatesOnly = false
+                            viewModel.updateFilter { it.copy(direction = null, recognitionStatus = null) }
+                        }
+                        "incoming" -> {
+                            showDuplicatesOnly = false
+                            viewModel.updateFilter { it.copy(direction = TransactionDirection.INCOMING, recognitionStatus = null) }
+                        }
+                        "outgoing" -> {
+                            showDuplicatesOnly = false
+                            viewModel.updateFilter { it.copy(direction = TransactionDirection.OUTGOING, recognitionStatus = null) }
+                        }
+                        "review" -> {
+                            showDuplicatesOnly = false
+                            viewModel.updateFilter { it.copy(direction = null, recognitionStatus = RecognitionStatus.REQUIRES_REVIEW) }
+                        }
+                        "duplicates" -> {
+                            showDuplicatesOnly = true
+                        }
                     }
                 }
             )
-            FarzFilterChipButton(
-                label = stringResource(R.string.dir_outgoing),
-                selected = !showDuplicatesOnly && filter.direction == TransactionDirection.OUTGOING,
-                onClick = {
-                    showDuplicatesOnly = false
-                    viewModel.updateFilter {
-                        it.copy(direction = if (it.direction == TransactionDirection.OUTGOING) null else TransactionDirection.OUTGOING)
-                    }
-                }
-            )
-            FarzFilterChipButton(
-                label = stringResource(R.string.status_review),
-                selected = !showDuplicatesOnly && filter.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW,
-                onClick = {
-                    showDuplicatesOnly = false
-                    viewModel.updateFilter {
-                        it.copy(recognitionStatus = if (it.recognitionStatus == RecognitionStatus.REQUIRES_REVIEW) null else RecognitionStatus.REQUIRES_REVIEW)
-                    }
-                }
-            )
-            FarzFilterChipButton(
-                label = if (removableDupRows.isNotEmpty()) {
-                    "${stringResource(R.string.filter_duplicates)} (${removableDupRows.size})"
-                } else {
-                    stringResource(R.string.filter_duplicates)
-                },
-                selected = showDuplicatesOnly,
-                onClick = { showDuplicatesOnly = !showDuplicatesOnly }
-            )
+        }
+
+        // Web-master bordered filter panel card
+        FarzCard(padding = 12.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = filter.searchQuery,
+                    onValueChange = { q -> viewModel.updateFilter { it.copy(searchQuery = q) } },
+                    placeholder = {
+                        Text(stringResource(R.string.receipts_search_hint))
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.textSubtle) },
+                    trailingIcon = {
+                        if (filter.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.updateFilter { it.copy(searchQuery = "") } }) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_reset), tint = c.textSubtle)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                    colors = farzTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DatePresetRow(filter.preset, isArabic) { viewModel.setPreset(it) }
+            }
         }
 
         // Sticky Bulk Action Bar (Web blue-50 / dark blue-950 style)
@@ -1283,18 +1650,26 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                         )
                     }
                 } else {
-                    items(dupList, key = { "dup-${it.transactionId}" }) { row ->
-                        val isSelected = selectedIds.contains(row.transactionId)
-                        ReceiptCard(
-                            row = row,
-                            isSelected = isSelected,
-                            isArabic = isArabic,
-                            onClick = {
-                                if (selectedIds.isNotEmpty()) viewModel.selection.toggle(row.transactionId)
-                                else activeDetailRow = row
-                            },
-                            onToggleSelect = { viewModel.selection.toggle(row.transactionId) }
-                        )
+                    item(key = "dup-card") {
+                        FarzCard(padding = 0.dp) {
+                            dupList.forEachIndexed { idx, row ->
+                                val isSelected = selectedIds.contains(row.transactionId)
+                                ReceiptCard(
+                                    row = row,
+                                    isSelected = isSelected,
+                                    isArabic = isArabic,
+                                    inGroupCard = true,
+                                    onClick = {
+                                        if (selectedIds.isNotEmpty()) viewModel.selection.toggle(row.transactionId)
+                                        else activeDetailRow = row
+                                    },
+                                    onToggleSelect = { viewModel.selection.toggle(row.transactionId) }
+                                )
+                                if (idx < dupList.lastIndex) {
+                                    HorizontalDivider(thickness = 1.dp, color = c.divider)
+                                }
+                            }
+                        }
                     }
                 }
             } else if (groups.isEmpty()) {
@@ -1325,24 +1700,32 @@ private fun ReceiptsScreen(viewModel: FarzViewModel, isArabic: Boolean) {
                         }
                         monthGroup.days.forEach { dayGroup ->
                             item(key = "d-${dayGroup.day}") {
-                                Text(
-                                    text = dayGroup.day,
-                                    style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
-                                    color = c.textMuted
-                                )
-                            }
-                            items(dayGroup.rows, key = { it.transactionId }) { row ->
-                                val isSelected = selectedIds.contains(row.transactionId)
-                                ReceiptCard(
-                                    row = row,
-                                    isSelected = isSelected,
-                                    isArabic = isArabic,
-                                    onClick = {
-                                        if (selectedIds.isNotEmpty()) viewModel.selection.toggle(row.transactionId)
-                                        else activeDetailRow = row
-                                    },
-                                    onToggleSelect = { viewModel.selection.toggle(row.transactionId) }
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = dayGroup.day,
+                                        style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                        color = c.textMuted
+                                    )
+                                    FarzCard(padding = 0.dp) {
+                                        dayGroup.rows.forEachIndexed { idx, row ->
+                                            val isSelected = selectedIds.contains(row.transactionId)
+                                            ReceiptCard(
+                                                row = row,
+                                                isSelected = isSelected,
+                                                isArabic = isArabic,
+                                                inGroupCard = true,
+                                                onClick = {
+                                                    if (selectedIds.isNotEmpty()) viewModel.selection.toggle(row.transactionId)
+                                                    else activeDetailRow = row
+                                                },
+                                                onToggleSelect = { viewModel.selection.toggle(row.transactionId) }
+                                            )
+                                            if (idx < dayGroup.rows.lastIndex) {
+                                                HorizontalDivider(thickness = 1.dp, color = c.divider)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1408,36 +1791,34 @@ private fun ReceiptCard(
     row: ReceiptArchiveRow,
     isSelected: Boolean,
     isArabic: Boolean,
+    inGroupCard: Boolean = false,
     onClick: () -> Unit,
     onToggleSelect: () -> Unit
 ) {
     val c = FarzTheme.colors
     val context = LocalContext.current
-    val dirColor = when (row.direction) {
+    val isIncoming = row.direction == TransactionDirection.INCOMING
+    val amountColor = if (isIncoming) c.successText else c.textPrimary
+    val dirLabelColor = when (row.direction) {
         TransactionDirection.INCOMING -> c.successText
-        TransactionDirection.OUTGOING -> c.dangerText
-        TransactionDirection.UNKNOWN -> c.textMuted
+        TransactionDirection.OUTGOING -> c.textMuted
+        TransactionDirection.UNKNOWN -> c.textSubtle
     }
     val reviewReasons = remember(row.missingFieldsCsv, context) {
         formatReviewReasons(context, row.missingFieldsCsv)
     }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(FarzTokens.CardRadius),
-        color = if (isSelected) c.accentSoftBg else c.surface,
-        border = BorderStroke(
-            1.dp,
-            when {
-                isSelected -> c.accentSoftBorder
-                row.requiresReview -> c.warningBorder
-                else -> c.border
-            }
-        ),
-        tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    val formattedAmount = row.amountMinor?.let {
+        val base = MoneyUtils.formatMinor(it, row.currencyDecimals, row.currency)
+        if (isIncoming) "+$base" else base
+    } ?: "—"
+
+    val rowContent: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(if (isSelected && inGroupCard) c.accentSoftBg.copy(alpha = 0.7f) else Color.Transparent)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
@@ -1450,12 +1831,12 @@ private fun ReceiptCard(
                 contentDescription = row.displayName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(FarzTokens.TileRadius))
                     .border(1.dp, c.border, RoundedCornerShape(FarzTokens.TileRadius))
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = row.bankName ?: stringResource(R.string.common_unknown_bank),
                     style = MaterialTheme.typography.titleSmall,
@@ -1498,10 +1879,11 @@ private fun ReceiptCard(
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = row.amountMinor?.let { MoneyUtils.formatMinor(it, row.currencyDecimals, row.currency) } ?: "—",
+                    text = formattedAmount,
                     style = MaterialTheme.typography.labelLarge.merge(FarzMonoStyle),
-                    fontWeight = FontWeight.Bold,
-                    color = dirColor
+                    fontWeight = FontWeight.SemiBold,
+                    color = amountColor,
+                    maxLines = 1
                 )
                 Text(
                     text = when (row.direction) {
@@ -1510,9 +1892,30 @@ private fun ReceiptCard(
                         TransactionDirection.UNKNOWN -> stringResource(R.string.dir_unknown)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = dirColor
+                    color = dirLabelColor
                 )
             }
+        }
+    }
+
+    if (inGroupCard) {
+        rowContent()
+    } else {
+        Surface(
+            shape = RoundedCornerShape(FarzTokens.CardRadius),
+            color = if (isSelected) c.accentSoftBg else c.surface,
+            border = BorderStroke(
+                1.dp,
+                when {
+                    isSelected -> c.accentSoftBorder
+                    row.requiresReview -> c.warningBorder
+                    else -> c.border
+                }
+            ),
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            rowContent()
         }
     }
 }

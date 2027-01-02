@@ -86,8 +86,13 @@ object FarzTokens {
     val BottomBarHeight = 56.dp   // h-14
     val ControlMinHeight = 40.dp  // min-h-[40px]
     val ScreenPadding = 16.dp     // px-4
+    val ScreenPaddingWide = 24.dp // px-6 / px-8 on tablet & desktop
     val CardPadding = 16.dp       // p-4
+    val CardPaddingLg = 20.dp     // p-5
     val SectionGap = 16.dp        // space-y-4 / space-y-5
+    val SidebarWidth = 256.dp     // lg:w-64
+    val MaxContentWidth = 1152.dp // max-w-6xl
+    val WideBreakpoint = 840.dp   // responsive sidebar breakpoint
 }
 
 @Immutable
@@ -247,16 +252,16 @@ val FarzTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.3).sp
+        fontSize = 26.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
+        fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.2).sp
+        letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,

@@ -73,6 +73,11 @@
     <string name="dashboard_caption_review">Needs review</string>
     <string name="dashboard_caption_total">%1$d total</string>
     <string name="dashboard_caption_indexed">Indexed: %1$d</string>
+    <string name="dashboard_scan_now">Scan now</string>
+    <string name="dashboard_recent_gallery">Recent Images</string>
+    <string name="dashboard_samples_meta">%1$d samples · %2$s · %3$s</string>
+    <string name="dashboard_templates_empty">No templates yet. Add a recognition template to start classifying.</string>
+    <string name="dashboard_receipts_empty">No receipts saved yet.</string>
 
     <!-- KPI -->
     <string name="kpi_incoming">Total Incoming</string>
@@ -283,6 +288,7 @@
     <string name="settings_review_floor">Review Queue Floor</string>
     <string name="settings_ocr_note">These thresholds balance automatic matching with manual review when needed.</string>
     <string name="settings_banks">Supported Bank Profiles</string>
+    <string name="settings_keywords_prefix">Keywords:</string>
     <string name="settings_local_data">Local Data Management</string>
     <string name="settings_local_stats">%1$d templates · %2$d indexed photos · %3$d saved receipts</string>
     <string name="settings_clear_desc">All locally saved templates, receipts, transactions, and audit logs will be permanently deleted.</string>

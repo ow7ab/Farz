@@ -26,6 +26,69 @@ export function normalizeDigits(input: string): string {
 
 export const DEFAULT_BANK_RULES: BankAppRule[] = [
   {
+    id: 'rule-mashreg-sd',
+    packageName: 'com.bluemashreg.bluenile',
+    bankName: 'Blue Nile Mashreg Bank (Mashreg)',
+    bankNameAr: 'بنك النيل الأزرق المشرق (مشرق)',
+    keywords: ['blue nile', 'mashreg', 'bluenile', 'qiiiip', 'qiiip', 'بنك النيل', 'النيل الازرق', 'النيل الأزرق', 'المشرق', 'مشرق'],
+    enabled: true,
+    createdAt: 1700000000011,
+  },
+  {
+    id: 'rule-fawry-sd',
+    packageName: 'com.modefin.fib.ui',
+    bankName: 'Faisal Islamic Bank (Fawry)',
+    bankNameAr: 'بنك فيصل الإسلامي (فوري)',
+    keywords: ['faisal islamic', 'fawry', 'بنك فيصل الاسلامي', 'بنك فيصل الإسلامي', 'فيصل الاسلامي', 'فيصل الإسلامي', 'بنك فيصل', 'فوري'],
+    enabled: true,
+    createdAt: 1700000000012,
+  },
+  {
+    id: 'rule-masrafk-sd',
+    packageName: 'com.fcb.masrafk',
+    bankName: 'Farmers Commercial Bank (Masrafk)',
+    bankNameAr: 'بنك المزارع التجاري (مصرفك)',
+    keywords: ['farmers commercial', 'masrafk', 'fcb', 'بنك المزارع', 'المزارع التجاري', 'المزارع', 'مصرفك'],
+    enabled: true,
+    createdAt: 1700000000013,
+  },
+  {
+    id: 'rule-ocash-sd',
+    packageName: 'com.onb.ocash',
+    bankName: 'Omdurman National Bank (O-CASH)',
+    bankNameAr: 'بنك أمدرمان الوطني (أوكاش)',
+    keywords: ['omdurman national', 'onb', 'o-cash', 'ocash', 'اوو-كاش', 'اوو كاش', 'أمدرمان الوطني', 'امدرمان الوطني', 'بنك امدرمان', 'بنك أمدرمان', 'أوكاش', 'اوكاش'],
+    enabled: true,
+    createdAt: 1700000000014,
+  },
+  {
+    id: 'rule-amnplus-sd',
+    packageName: 'com.sib.amnplus',
+    bankName: 'Sudanese Islamic Bank (Amn Plus)',
+    bankNameAr: 'البنك الإسلامي السوداني (أمن بلس)',
+    keywords: ['sudanese islamic', 'sib', 'amn plus', 'amnplus', 'البنك الإسلامي السوداني', 'البنك الاسلامي السوداني', 'الإسلامي السوداني', 'الاسلامي السوداني', 'أمن بلس', 'امن بلس'],
+    enabled: true,
+    createdAt: 1700000000015,
+  },
+  {
+    id: 'rule-bankak-sd',
+    packageName: 'com.modefin.bok.ui',
+    bankName: 'Bank of Khartoum (Bankak)',
+    bankNameAr: 'بنك الخرطوم (بنكك)',
+    keywords: ['bank of khartoum', 'bankak', 'mbok', 'بنك الخرطوم', 'بنكك'],
+    enabled: true,
+    createdAt: 1700000000016,
+  },
+  {
+    id: 'rule-cashi-sd',
+    packageName: 'sd.cashi.app',
+    bankName: 'Cashi',
+    bankNameAr: 'كاشي',
+    keywords: ['cashi', 'كاشي', 'نقطة كاشي'],
+    enabled: true,
+    createdAt: 1700000000017,
+  },
+  {
     id: 'rule-alrajhi',
     packageName: 'com.alrajhiretailapp',
     bankName: 'Al Rajhi Bank',
@@ -137,6 +200,7 @@ const SENSITIVE_PATTERNS: Array<{ regex: RegExp; reason: string }> = [
 ];
 
 const CURRENCY_MAP: Array<{ pattern: RegExp; code: string }> = [
+  { pattern: /\bSDG\b|ج\.?\s*س\.?|جنيه\s*سوداني/i, code: 'SDG' },
   { pattern: /\bSAR\b|ر\.?\s*س\.?|ريال\s*سعودي|ريال/i, code: 'SAR' },
   { pattern: /\bAED\b|د\.?\s*إ\.?|درهم\s*إماراتي|درهم/i, code: 'AED' },
   { pattern: /\bEGP\b|ج\.?\s*م\.?|جنيه\s*مصري|جنيه/i, code: 'EGP' },
@@ -231,9 +295,9 @@ function extractAmountAndCurrency(normalized: string): {
 
   // Prefer numbers immediately adjacent to a currency code/symbol or amount keyword
   const amountPatterns: RegExp[] = [
-    /(?:SAR|AED|EGP|KWD|QAR|BHD|OMR|JOD|USD|EUR|GBP|\$|€|£)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,3})?|[0-9]+(?:\.[0-9]{1,3})?)/i,
-    /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,3})?|[0-9]+(?:\.[0-9]{1,3})?)\s*(?:SAR|AED|EGP|KWD|QAR|BHD|OMR|JOD|USD|EUR|GBP|ر\.?\s*س\.?|د\.?\s*إ\.?|ج\.?\s*م\.?|د\.?\s*ك\.?|ر\.?\s*ق\.?|ريال|درهم|جنيه|دينار|دولار|يورو)/i,
-    /(?:amount|amt|total|sum|بمبلغ|مبلغ|قيمة|بقيمة)\s*[:：]?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,3})?|[0-9]+(?:\.[0-9]{1,3})?)/i,
+    /(?:SDG|SAR|AED|EGP|KWD|QAR|BHD|OMR|JOD|USD|EUR|GBP|\$|€|£)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,3})?|[0-9]+(?:\.[0-9]{1,3})?)/i,
+    /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,3})?|[0-9]+(?:\.[0-9]{1,3})?)\s*(?:SDG|SAR|AED|EGP|KWD|QAR|BHD|OMR|JOD|USD|EUR|GBP|ج\.?\s*س\.?|ر\.?\s*س\.?|د\.?\s*إ\.?|ج\.?\s*م\.?|د\.?\s*ك\.?|ر\.?\s*ق\.?|ريال|درهم|جنيه|دينار|دولار|يورو)/i,
+    /(?:amount|amt|total|sum|المبلغ\s*المرسل|المبلغ|بمبلغ|مبلغ|قيمة|بقيمة)\s*[:：]?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,3})?|[0-9]+(?:\.[0-9]{1,3})?)/i,
   ];
 
   for (const regex of amountPatterns) {
@@ -264,12 +328,20 @@ function extractDate(normalized: string): string | null {
   }
   // Month name format: 15 May 2026 or May 15, 2026
   const months: Record<string, string> = {
-    jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03',
-    apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07',
-    aug: '08', august: '08', sep: '09', sept: '09', september: '09', oct: '10', october: '10',
-    nov: '11', november: '11', dec: '12', december: '12',
+    jan: '01', january: '01', يناير: '01',
+    feb: '02', february: '02', فبراير: '02',
+    mar: '03', march: '03', مارس: '03',
+    apr: '04', april: '04', أبريل: '04', ابريل: '04',
+    may: '05', مايو: '05',
+    jun: '06', june: '06', يونيو: '06',
+    jul: '07', july: '07', يوليو: '07',
+    aug: '08', august: '08', أغسطس: '08', اغسطس: '08',
+    sep: '09', sept: '09', september: '09', سبتمبر: '09',
+    oct: '10', october: '10', أكتوبر: '10', اكتوبر: '10',
+    nov: '11', november: '11', نوفمبر: '11',
+    dec: '12', december: '12', ديسمبر: '12',
   };
-  const named = normalized.match(/\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(20\d{2})\b/i);
+  const named = normalized.match(/\b(\d{1,2})[\s-]+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)[\s-]+(20\d{2})\b/i);
   if (named) {
     const mm = months[named[2].toLowerCase()];
     if (mm) return `${named[3]}-${mm}-${named[1].padStart(2, '0')}`;

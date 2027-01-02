@@ -74,7 +74,7 @@ class ReceiptScanWorker @AssistedInject constructor(
         val rangeEndSec = inputData.getLong(KEY_RANGE_END_SEC, -1L).takeIf { it > 0L }
         val trigger = inputData.getString(KEY_TRIGGER_SOURCE) ?: if (fullRescan) "RESCAN" else "MANUAL"
 
-        // Ensure the two official unmodified reference receipts are seeded safely on first run
+        // Ensure the official unmodified reference receipts are seeded safely on first run
         ReferenceReceiptSeeder.seedIfNeeded(applicationContext, templateDao, recognitionEngine)
 
         val templates = templateDao.getEnabledTemplates()

@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * Seeds the two official unmodified positive reference receipts bundled in
+ * Seeds the official unmodified positive reference receipts bundled in
  * `assets/reference_receipts/` on first run (never overwrites user templates).
  * Extracts real visual + layout + OCR features directly from the asset bytes.
  */
@@ -51,6 +51,61 @@ object ReferenceReceiptSeeder {
             description = "Official positive reference: Bank of Khartoum mBOK green transfer confirmation screen.",
             keywordsCsv = "bankak,mbok,بنك الخرطوم,بنكك,تحويلات,رقم العملية,من حساب,الى حساب,المبلغ",
             threshold = 0.66f
+        ),
+        BuiltInRef(
+            templateId = "ref-tpl-mashreg",
+            sampleId = "ref-sample-mashreg-01",
+            assetPath = "reference_receipts/ref_mashreg_bluenile.jpg",
+            name = "Blue Nile Mashreg / qiiiip (مشرق)",
+            bankName = "Blue Nile Mashreg Bank (Mashreg)",
+            direction = TransactionDirection.OUTGOING,
+            description = "Official positive reference: Blue Nile Mashreg Bank (qiiiip) transfer receipt (SDG).",
+            keywordsCsv = "blue nile,mashreg,qiiiip,بنك النيل الازرق,المشرق,مشرق,تمت المعاملة بنجاح,تحويل بالجنيه السوداني,معرف المعاملة,المبلغ المرسل,الحساب المرسل منه,sdg",
+            threshold = 0.64f
+        ),
+        BuiltInRef(
+            templateId = "ref-tpl-fawry",
+            sampleId = "ref-sample-fawry-01",
+            assetPath = "reference_receipts/ref_fawry_faisal.jpg",
+            name = "Faisal Islamic / Fawry (فوري)",
+            bankName = "Faisal Islamic Bank (Fawry)",
+            direction = TransactionDirection.OUTGOING,
+            description = "Official positive reference: Faisal Islamic Bank (Fawry) transfer confirmation (SDG).",
+            keywordsCsv = "faisal islamic,fawry,بنك فيصل الاسلامي,فوري,ناجح,من الحساب,الى البطاقة رقم,اسم المستفيد,المبلغ,الرقم المرجعي",
+            threshold = 0.64f
+        ),
+        BuiltInRef(
+            templateId = "ref-tpl-masrafk",
+            sampleId = "ref-sample-masrafk-01",
+            assetPath = "reference_receipts/ref_masrafk_farmers.jpg",
+            name = "Farmers Commercial / Masrafk (مصرفك)",
+            bankName = "Farmers Commercial Bank (Masrafk)",
+            direction = TransactionDirection.OUTGOING,
+            description = "Official positive reference: Farmers Commercial Bank (Masrafk) transfer receipt (SDG).",
+            keywordsCsv = "farmers commercial,masrafk,بنك المزارع التجاري,مصرفك,نجاح,تحويل من حساب الي حساب,الرقم المرجعي,نوع العملية,من حساب,الى الحساب,اسم العميل,المبلغ,ج.س",
+            threshold = 0.64f
+        ),
+        BuiltInRef(
+            templateId = "ref-tpl-ocash",
+            sampleId = "ref-sample-ocash-01",
+            assetPath = "reference_receipts/ref_ocash_omdurman.jpg",
+            name = "Omdurman National / O-CASH (أوكاش)",
+            bankName = "Omdurman National Bank (O-CASH)",
+            direction = TransactionDirection.OUTGOING,
+            description = "Official positive reference: Omdurman National Bank (O-CASH) transfer receipt (SDG).",
+            keywordsCsv = "omdurman national,o-cash,ocash,اوو-كاش,أوكاش,اوكاش,تفاصيل الحركة,رقم الحركة,تاريخ الحركة,نوع الحركة,من حساب,إلى الحساب,رسوم,المبلغ,sdg",
+            threshold = 0.64f
+        ),
+        BuiltInRef(
+            templateId = "ref-tpl-amnplus",
+            sampleId = "ref-sample-amnplus-01",
+            assetPath = "reference_receipts/ref_amnplus_sib.jpg",
+            name = "Sudanese Islamic / Amn Plus (أمن بلس)",
+            bankName = "Sudanese Islamic Bank (Amn Plus)",
+            direction = TransactionDirection.OUTGOING,
+            description = "Official positive reference: Sudanese Islamic Bank (Amn Plus) transfer receipt (SDG).",
+            keywordsCsv = "sudanese islamic,amn plus,البنك الإسلامي السوداني,أمن بلس,التحويل بين الحسابات,تفاصيل المعاملة,رقم المعاملة,وقت المعاملة,تحويل من حساب رقم,اسم المستلم,رقم حساب المستلم,المبلغ,الرسوم,الدمغة",
+            threshold = 0.64f
         )
     )
 

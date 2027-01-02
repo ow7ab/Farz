@@ -73,6 +73,11 @@
     <string name="dashboard_caption_review">بانتظار المراجعة</string>
     <string name="dashboard_caption_total">%1$d إجمالي</string>
     <string name="dashboard_caption_indexed">مفهرس محلياً: %1$d</string>
+    <string name="dashboard_scan_now">فحص الآن</string>
+    <string name="dashboard_recent_gallery">أحدث الصور</string>
+    <string name="dashboard_samples_meta">%1$d عينات · %2$s · %3$s</string>
+    <string name="dashboard_templates_empty">لا توجد قوالب بعد. أضف قالباً مرجعياً للبدء.</string>
+    <string name="dashboard_receipts_empty">لا توجد إيصالات محفوظة بعد.</string>
 
     <!-- KPI -->
     <string name="kpi_incoming">إجمالي الوارد</string>
@@ -283,6 +288,7 @@
     <string name="settings_review_floor">الحد الأدنى للمراجعة اليدوية</string>
     <string name="settings_ocr_note">تُستخدم هذه الحدود لموازنة الدقة التلقائية مع المراجعة اليدوية عند الحاجة.</string>
     <string name="settings_banks">ملفات البنوك المدعومة</string>
+    <string name="settings_keywords_prefix">كلمات:</string>
     <string name="settings_local_data">إدارة البيانات المحلية</string>
     <string name="settings_local_stats">%1$d قالب · %2$d صورة مفهرسة · %3$d إيصال محفوظ محلياً</string>
     <string name="settings_clear_desc">سيتم حذف جميع القوالب والإيصالات وسجل التعديلات المخزنة محلياً في التطبيق فقط.</string>

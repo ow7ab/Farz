@@ -58,6 +58,11 @@ data class FarzNavEntry(
     val badgeCount: Int = 0
 )
 
+data class FarzSidebarGroup(
+    val label: String,
+    val items: List<FarzNavEntry>
+)
+
 /**
  * Web-master flat bordered card (`rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900`).
  */
@@ -113,7 +118,8 @@ fun FarzKpiCard(
     val c = FarzTheme.colors
     FarzCard(
         modifier = modifier,
-        padding = 14.dp,
+        padding = 18.dp,
+        borderColor = c.border,
         onClick = onClick
     ) {
         Row(
@@ -127,26 +133,26 @@ fun FarzKpiCard(
                 color = c.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = c.textSubtle,
+                tint = c.textMuted,
                 modifier = Modifier.size(16.dp)
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.headlineSmall.merge(FarzMonoStyle),
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMedium.merge(FarzMonoStyle),
+            fontWeight = FontWeight.SemiBold,
             color = valueColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         if (!caption.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = caption,
                 style = MaterialTheme.typography.labelSmall,
@@ -527,36 +533,18 @@ fun FarzTopBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Text(
+                    text = brandName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
+                    color = c.textPrimary,
+                    maxLines = 1,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onBrandClick)
                         .padding(vertical = 4.dp, horizontal = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.accentFill),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ReceiptLong,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Text(
-                        text = brandName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = c.textPrimary,
-                        maxLines = 1
-                    )
-                }
+                )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -599,6 +587,215 @@ fun FarzTopBar(
             }
             HorizontalDivider(thickness = 1.dp, color = c.border)
         }
+    }
+}
+
+/**
+ * Web-master fixed desktop/tablet sidebar (256dp wide, grouped navigation, bottom language/theme row).
+ * Matches `src/components/AppShell.tsx` without any experimental Material3 APIs.
+ */
+@Composable
+fun FarzDesktopSidebar(
+    brandName: String,
+    groups: List<FarzSidebarGroup>,
+    activeId: String,
+    isArabic: Boolean,
+    isDark: Boolean,
+    onBrandClick: () -> Unit,
+    onSelect: (String) -> Unit,
+    onToggleLanguage: () -> Unit,
+    onToggleTheme: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = FarzTheme.colors
+    Row(
+        modifier = modifier
+            .width(FarzTokens.SidebarWidth)
+            .fillMaxHeight()
+            .background(if (c.isDark) c.chromeBackground else c.surface)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            // Brand wordmark header (h-16 matching Web AppShell)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = brandName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onBrandClick)
+                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                )
+            }
+            HorizontalDivider(thickness = 1.dp, color = c.divider)
+
+            // Grouped scrollable navigation
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                groups.forEach { group ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = group.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.textSubtle,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                        group.items.forEach { item ->
+                            val active = item.id == activeId
+                            Surface(
+                                onClick = { onSelect(item.id) },
+                                shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                                color = if (active) c.accentSoftBg else Color.Transparent,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 40.dp)
+                                    .semantics {
+                                        this.selected = active
+                                        this.role = Role.Tab
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = item.icon,
+                                            contentDescription = null,
+                                            tint = if (active) c.accent else c.textMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = item.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (active) c.accent else c.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (item.badgeCount > 0) {
+                                        Text(
+                                            text = item.badgeCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall.merge(FarzMonoStyle),
+                                            color = if (active) c.accent else c.textMuted,
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom 2-column Language & Theme controls (matching Web AppShell)
+            HorizontalDivider(thickness = 1.dp, color = c.divider)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    onClick = onToggleLanguage,
+                    shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                    color = c.surface,
+                    border = BorderStroke(1.dp, c.inputBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Translate,
+                            contentDescription = null,
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isArabic) "English" else "العربية",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = c.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onToggleTheme,
+                    shape = RoundedCornerShape(FarzTokens.ControlRadius),
+                    color = c.surface,
+                    border = BorderStroke(1.dp, c.inputBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = null,
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(if (isDark) R.string.common_light else R.string.common_dark),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = c.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+        // Sidebar trailing hairline divider
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(c.border)
+        )
     }
 }
 
